@@ -1,0 +1,16 @@
+[package]
+name = "chainjump-program"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "chainjump-program"
+path = "src/main.rs"
+
+[dependencies]
+chainjump-protocol = { path = "../crates/protocol" }
+randomx-sp1.workspace = true
+sp1-zkvm.workspace = true

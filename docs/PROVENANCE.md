@@ -1,0 +1,87 @@
+# Build and source provenance
+
+This file records the inputs used to identify the release guest and Solidity
+runtime. Artifact-specific hashes are recorded in `artifacts/SHA256SUMS` and the
+artifact manifest.
+
+## Protocol source
+
+- Specification: `ETH_TO_XMR_INTENT_SWAP_PROTOCOL.md`, version 0.4
+- Workspace location during implementation: `../ETH_TO_XMR_INTENT_SWAP_PROTOCOL.md`
+- SHA-256: `91da3a59e3a1e4d4d0ff1c669a2a52bf43d6c1d7f62f5307830ffce1257c0166`
+
+## Guest inputs
+
+- SP1 guest/SDK version: `6.3.1`
+- Docker image: `ghcr.io/succinctlabs/sp1:v6.3.1`
+- Image digest:
+  `sha256:0942a27dbe8e38f4b14f3732e779df4027b17bde93e9fbc9e8c773c15eb63400`
+- `Cargo.lock` SHA-256:
+  `a28f5f47522dff5e6cb1ba6898a0954cc6aac04d18302e3d8ac76768b19a34bc`
+- Adjacent `randomx-sp1` revision:
+  `a7de1d52c5d2c507f7c8bd6cbaa95f3fa52a8b0a`
+- Adjacent description at build: `v0.1.0-1-ga7de1d5`, clean worktree
+
+The Cargo dependency is a relative path, so a source checkout alone does not
+cryptographically pin it. Reproduction requires checking out that exact clean
+revision as a sibling named `randomx-sp1`. The Docker build must receive their
+common parent through `--workspace-directory`; the default single-repository
+mount cannot resolve the dependency.
+
+The RandomX dependency is treated as trusted for this implementation. Its
+repository retains its own differential corpus, reproducible standalone ELF,
+vkey, live-network proof, and attribution. None of that standalone program
+identity transfers to this parent guest.
+
+A RustSec advisory scan on 2026-08-01 reported no known vulnerabilities in the
+125 locked crates. It reported one allowed maintenance warning,
+`RUSTSEC-2025-0141`, for `bincode 1.3.3`. That crate is an upstream transitive
+dependency of the pinned `sp1-zkvm`/`sp1-lib` 6.3.1 stack; it is not selected
+directly by this project. Reassess the warning when upgrading SP1.
+
+## Monero sources and formats
+
+Transaction, proof, tree, hashing-blob, and difficulty behavior is pinned to
+Monero commit:
+
+```text
+25baaafad81a6e202a0cb5ee6df0b2c9b8a6ec64
+```
+
+Tests include canonical transaction IDs for supported RingCT types, an official
+v2 miner transaction, official tree-hash vectors, and a real modern mainnet
+hashing blob. Unsupported versions and encodings fail closed.
+
+## Solidity inputs
+
+- Solidity: `0.8.35` (downloaded and selected by Foundry)
+- Foundry: `1.7.1`, commit
+  `4072e48705af9d93e3c0f6e29e93b5e9a40caed8`
+- forge-std source bundle: `1.16.1`
+- EVM revision: Prague
+- via-IR: enabled
+- optimizer: enabled, 10,000 runs
+- metadata hash: none
+- CBOR metadata: disabled
+- `foundry.toml` SHA-256:
+  `261f2cde5ffaaad808a2818db485305d8451bac79f5a739b99eb6df9f9e3f792`
+
+`docs/GAS_DERIVATION.md` records the exact unlinked runtime size, digest,
+refund opcode sequence, and conservative threshold proof. Constructor
+immutables alter the deployed runtime; every deployment must additionally
+record the actual on-chain code hash and constructor parameters.
+
+## Verifier integration
+
+The Ethereum-mainnet deployment script is pinned to the SP1 Groth16 gateway:
+
+```text
+0x397A5f7f3dBd538f23DE225B51f532c34448dA9B
+```
+
+The optional fork test checks that address has code on chain ID 1 and accepts
+the retained complete parent-guest proof through
+`verifyProof(bytes32,bytes,bytes)`. The proof's program identity, request,
+execution, cost, locally verified SDK serialization, EVM encoding, public
+journal, and diagnostic history are recorded in
+`evidence/network-proof/README.md`.

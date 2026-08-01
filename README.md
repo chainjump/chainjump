@@ -1,0 +1,144 @@
+# Chainjump ETH-to-XMR intent swap
+
+This repository implements version 0.4 of the bonded ETH-to-XMR intent-swap
+specification in `../ETH_TO_XMR_INTENT_SWAP_PROTOCOL.md`. It contains the fixed
+SP1 guest predicate and the immutable Ethereum settlement contract. Solver and
+web-application code are deliberately out of scope.
+
+The implementation is deployment-oriented, but it is not a statement that the
+protocol is production-safe. The specification requires independent review of
+the guest, Solidity accounting, verifier integration, cryptography, economics,
+and privacy disclosures before real funds are used.
+
+## What is implemented
+
+- `crates/protocol`: bounded witness decoding, canonical Monero parsing,
+  outgoing-payment proof verification, pruned transaction IDs, transaction-tree
+  inclusion, modern hashing-blob links, and exact non-truncating difficulty.
+- `program`: one SP1 v6.3.1 guest that runs the complete predicate and commits
+  exactly the 320-byte Solidity ABI journal.
+- `contracts/src`: the four-transition bonded auction and settlement contract.
+- `contracts/script`: a chain-ID-locked Ethereum-mainnet deployment script using
+  the canonical SP1 Groth16 gateway.
+- `contracts/test`: unit, fuzz, callback/reentrancy, gas-regression, invariant,
+  cross-language journal, and live-gateway fork tests.
+
+The completed local, live-proof, and read-only gateway validation record is in
+[docs/VALIDATION.md](docs/VALIDATION.md).
+
+The successful path is:
+
+```text
+create funded intent -> highest-XMR auction -> solver pays XMR
+  -> combined SP1 proof -> permissionless settlement -> winner receives principal + bond
+```
+
+With no bid, expiration returns the principal after the auction. With a winning
+bid but no settlement, expiration returns the principal and winner bond to the
+user at the deadline. Terminal transfers are exact-or-revert and remain
+retryable if the recipient rejects ETH.
+
+## Security boundary
+
+The proof authenticates one supported payment-shaped transaction, its inclusion
+commitment, bounded hashing-blob links, and one chosen-key RandomX target hit. It
+does **not** prove that the blocks are on Monero's canonical chain, that the key
+is Monero's epoch key, that transaction inputs/signatures/range proofs are valid,
+or that the output is spendable on the canonical chain. It is not a Monero light
+client. See [SECURITY.md](SECURITY.md) before using the code.
+
+## Pinned dependencies
+
+The guest uses the adjacent trusted `../randomx-sp1` checkout at commit
+`a7de1d52c5d2c507f7c8bd6cbaa95f3fa52a8b0a`. The executable library source at
+that revision is unchanged from the reviewed v0.1.0 release lineage. The path
+dependency is intentional: a reproducible Docker build must mount both sibling
+repositories. Full provenance is in [docs/PROVENANCE.md](docs/PROVENANCE.md).
+
+## Test
+
+Rust predicate tests and static checks:
+
+```bash
+cargo fmt --all -- --check
+cargo test --workspace --locked
+cargo clippy --workspace --all-targets --locked -- -D warnings
+```
+
+Solidity unit/fuzz, stateful invariant, and lint checks:
+
+```bash
+forge test
+forge lint
+```
+
+The optional read-only Ethereum fork test verifies a retained SP1 proof through
+the deployed mainnet gateway:
+
+```bash
+ETHEREUM_MAINNET_RPC_URL='<rpc-url>' \
+  forge test --match-path contracts/test/SP1GatewayFork.t.sol -vv
+```
+
+It spends no funds and skips when the environment variable is absent. The
+retained proof belongs to this complete parent guest and checks its exact vkey,
+320-byte public journal, and 356-byte proof against the live mainnet gateway,
+both directly and through the production contract's settlement path.
+
+## Reproduce the guest
+
+Install Docker and SP1 v6.3.1, place `chainjump` and `randomx-sp1` beside one
+another, and run from this repository:
+
+```bash
+rebuild_dir="$(mktemp -d)"
+cargo prove build --docker --tag v6.3.1 --locked \
+  --workspace-directory "$(cd .. && pwd)" \
+  -p chainjump-program \
+  --output-directory "$rebuild_dir"
+
+sha256sum "$rebuild_dir/chainjump-program"
+cargo prove vkey --elf "$rebuild_dir/chainjump-program"
+```
+
+Compare the result with `artifacts/chainjump-program`,
+`artifacts/chainjump-program.vkey`, and `artifacts/SHA256SUMS`. The vkey must be
+derived from this complete parent ELF; the adjacent RandomX program's vkey is
+not reusable.
+
+The retained release identity is:
+
+| Item | Value |
+| --- | --- |
+| ELF size | 369,952 bytes |
+| ELF SHA-256 | `b62845cfe982f5b6f3706b68d9b212579f31d4dc993f4a964068944474f27a52` |
+| Parent vkey | `0x00a52d9a646c0278860d0999fde491673e9990c57a9d7d7c478dbed5bd5e0da2` |
+
+`artifacts/MANIFEST.json` binds those values to the source, toolchain, RandomX,
+Monero, Solidity, and verifier pins used for this build.
+
+The retained mainnet proof for that exact identity is:
+
+| Item | Value |
+| --- | --- |
+| [Network request](https://explorer.succinct.xyz/request/0x53193846e9c29505acd0e9e1cf1c369827f7cea8db731226de46525e98e6a860) | `0x53193846e9c29505acd0e9e1cf1c369827f7cea8db731226de46525e98e6a860` |
+| Execution | 6,457,937,827 cycles; 7,810,523,222 PGU |
+| [SDK proof](evidence/network-proof/proof.bin) | 2,015 bytes; SHA-256 `66cda682ef228337a093e04c4160d23740ff5df4c0c6aaf3e5c4a75f289ba5f9` |
+| [EVM proof](evidence/network-proof/proof-evm.hex) | 356 decoded bytes |
+| Verification | SP1 local verification and Ethereum-mainnet gateway `eth_call` passed |
+
+Full request, cost, diagnostic, and checksum evidence is in
+[evidence/network-proof/README.md](evidence/network-proof/README.md).
+
+## Deploy
+
+Deployment is intentionally a separate, explicit operation. It requires the
+reproduced parent vkey, selected immutable economic parameters, an Ethereum
+mainnet RPC endpoint, and a funded deployer key. Follow
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md); do not deploy solely from the quick
+commands in this README.
+
+The replacement-refund gas threshold is tied to the exact compiler settings and
+contract bytecode. Any production-contract, compiler, optimizer, or EVM-revision
+change requires re-running the regression test and the derivation in
+[docs/GAS_DERIVATION.md](docs/GAS_DERIVATION.md).

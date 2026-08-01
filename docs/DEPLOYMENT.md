@@ -1,0 +1,145 @@
+# Ethereum mainnet deployment
+
+The deployment script is ready for Ethereum mainnet, but real-fund deployment
+must wait for the independent reviews listed in `SECURITY.md` and the protocol
+specification. No command here is an authorization to spend proving credits,
+ETH, or deployer funds.
+
+## 1. Freeze and reproduce the guest
+
+Check out this repository and `randomx-sp1` as siblings. The latter must be at
+the clean revision recorded in `PROVENANCE.md`. From this repository:
+
+```bash
+release_build="$(mktemp -d)"
+cargo prove build --docker --tag v6.3.1 --locked \
+  --workspace-directory "$(cd .. && pwd)" \
+  -p chainjump-program \
+  --output-directory "$release_build"
+
+cmp artifacts/chainjump-program "$release_build/chainjump-program"
+(cd artifacts && sha256sum --check SHA256SUMS)
+```
+
+Derive the vkey from the reproduced parent ELF and compare it byte-for-byte:
+
+```bash
+derived_vkey="$(cargo prove vkey \
+  --elf "$release_build/chainjump-program" | tail -n 1)"
+expected_vkey="$(tr -d '\r\n' < artifacts/chainjump-program.vkey)"
+test "$derived_vkey" = "$expected_vkey"
+```
+
+Execute the complete ELF on the retained predicate fixture. The exact release
+ELF already has a fulfilled parent proof, successful SP1 6.3.1 local
+verification, and successful read-only gateway call recorded under
+`evidence/network-proof/`. Independently repeat the gateway call with
+`public-values.hex`, `proof-evm.hex`, and the reproduced parent vkey. A proof or
+vkey from the standalone RandomX repository cannot satisfy this step. Any ELF
+change creates a new identity and requires a new parent proof.
+
+## 2. Freeze the Solidity runtime
+
+Run all checks from a clean source tree:
+
+```bash
+cargo fmt --all -- --check
+cargo test --workspace --locked
+cargo clippy --workspace --all-targets --locked -- -D warnings
+forge test
+forge lint
+forge build --sizes
+```
+
+Review `docs/GAS_DERIVATION.md`. If production contract source, compiler
+settings, optimizer settings, or supported EVM gas rules changed, stop and
+re-derive `MIN_GAS_BEFORE_REFUND` before continuing.
+
+## 3. Choose immutable parameters
+
+Record and independently review:
+
+- `CHAINJUMP_PROGRAM_VKEY`: exact vkey derived above;
+- `CHAINJUMP_BOND_BPS`: positive deployment-wide solver bond rate;
+- `CHAINJUMP_AUCTION_SECONDS`: positive auction duration;
+- `CHAINJUMP_MIN_SETTLEMENT_WINDOW_SECONDS`: positive minimum window; and
+- `CHAINJUMP_MAX_SETTLEMENT_WINDOW_SECONDS`: maximum at least the minimum.
+
+All duration and rate values must fit `uint32`. The constructor rejects a zero
+verifier/vkey, a non-contract verifier, zero durations/rate, and inverted
+window bounds. There is no administrator and no later parameter update.
+
+## 4. Simulate
+
+Use a trusted Ethereum-mainnet RPC endpoint. Keep the private key out of shell
+history and source control; an encrypted keystore or isolated deployment
+environment is preferable to a long-lived exported variable.
+
+Set the variables required by `DeployEthXmrIntentSwap.s.sol`:
+
+```bash
+export ETHEREUM_MAINNET_RPC_URL='<trusted-rpc-url>'
+export DEPLOYER_PRIVATE_KEY='<deployment-key>'
+export CHAINJUMP_PROGRAM_VKEY='<0x-prefixed-parent-vkey>'
+export CHAINJUMP_BOND_BPS='<reviewed-uint32>'
+export CHAINJUMP_AUCTION_SECONDS='<reviewed-uint32>'
+export CHAINJUMP_MIN_SETTLEMENT_WINDOW_SECONDS='<reviewed-uint32>'
+export CHAINJUMP_MAX_SETTLEMENT_WINDOW_SECONDS='<reviewed-uint32>'
+```
+
+The script checks `block.chainid == 1` and hard-pins the Ethereum SP1 Groth16
+gateway. Run a non-broadcast simulation and inspect its trace and predicted
+address:
+
+```bash
+forge script contracts/script/DeployEthXmrIntentSwap.s.sol:DeployEthXmrIntentSwap \
+  --rpc-url "$ETHEREUM_MAINNET_RPC_URL" -vvvv
+```
+
+## 5. Broadcast once
+
+After an independent reviewer confirms the source, artifact hashes, parent
+proof verification, parameters, sender, nonce, fee settings, and predicted
+address:
+
+```bash
+forge script contracts/script/DeployEthXmrIntentSwap.s.sol:DeployEthXmrIntentSwap \
+  --rpc-url "$ETHEREUM_MAINNET_RPC_URL" \
+  --broadcast -vvvv
+```
+
+Do not retry blindly after an ambiguous RPC response. First resolve the sender
+nonce and transaction status on chain.
+
+## 6. Post-deployment verification
+
+For the emitted deployment address, confirm chain ID, bytecode presence, every
+immutable getter, and zero counters:
+
+```bash
+test "$(cast chain-id --rpc-url "$ETHEREUM_MAINNET_RPC_URL")" = 1
+cast code "$DEPLOYED_ADDRESS" --rpc-url "$ETHEREUM_MAINNET_RPC_URL"
+cast call "$DEPLOYED_ADDRESS" 'SP1_VERIFIER()(address)' \
+  --rpc-url "$ETHEREUM_MAINNET_RPC_URL"
+cast call "$DEPLOYED_ADDRESS" 'PROGRAM_VKEY()(bytes32)' \
+  --rpc-url "$ETHEREUM_MAINNET_RPC_URL"
+cast call "$DEPLOYED_ADDRESS" 'BOND_BPS()(uint32)' \
+  --rpc-url "$ETHEREUM_MAINNET_RPC_URL"
+cast call "$DEPLOYED_ADDRESS" 'AUCTION_SECONDS()(uint32)' \
+  --rpc-url "$ETHEREUM_MAINNET_RPC_URL"
+cast call "$DEPLOYED_ADDRESS" 'MIN_SETTLEMENT_WINDOW_SECONDS()(uint32)' \
+  --rpc-url "$ETHEREUM_MAINNET_RPC_URL"
+cast call "$DEPLOYED_ADDRESS" 'MAX_SETTLEMENT_WINDOW_SECONDS()(uint32)' \
+  --rpc-url "$ETHEREUM_MAINNET_RPC_URL"
+cast call "$DEPLOYED_ADDRESS" 'intentCounter()(uint256)' \
+  --rpc-url "$ETHEREUM_MAINNET_RPC_URL"
+```
+
+Record the transaction hash, block number/hash, deployer, constructor values,
+contract address, actual on-chain runtime byte length, and
+`cast keccak "$(cast code ...)"`. Constructor immutables mean this deployed
+code hash will differ from the unlinked hash in `GAS_DERIVATION.md`.
+
+Finally, repeat the parent proof `eth_call` against the canonical gateway from
+the same trusted RPC view and publish enough non-secret data for independent
+verification. Never publish the prover's private witness.

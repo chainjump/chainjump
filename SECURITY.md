@@ -1,0 +1,77 @@
+# Security scope
+
+This is a research protocol implementation. Deployment mechanics, reproducible
+guest identity, and extensive automated tests do not replace independent audits.
+Do not place real funds at risk until the reviews required by the protocol
+specification are complete.
+
+## What an accepted proof says
+
+Subject to SP1 soundness and the pinned cryptographic implementations, an
+accepted proof establishes that:
+
+- a canonically parsed version-2, `unlock_time == 0` pruned transaction has one
+  authenticated output for the awarded mainnet standard address or subaddress;
+- the decoded committed amount is at least the winning quote;
+- the computed payment and miner transaction IDs independently reach the root
+  committed by the payment hashing blob;
+- the miner input height meets the signed minimum height;
+- zero to 64 modern hashing-blob links connect the payment blob to the selected
+  work blob; and
+- complete `RandomX(randomx_key, work_blob)` under one otherwise unconstrained
+  private key meets the requested little-endian difficulty.
+
+The public journal binds the deployment-domain swap ID, exact 95-byte recipient,
+winning amount, minimum height, difficulty, and derived Monero transaction ID.
+
+## What it does not say
+
+In particular, the proof does not establish:
+
+- canonical-chain membership, greatest work, confirmations, or finality for any
+  Monero block;
+- use of Monero's actual RandomX epoch key or network difficulty;
+- validity of transaction inputs, CLSAGs, range proofs, balance, fees, key images,
+  or general consensus acceptance;
+- that the recipient can spend the output on the canonical Monero chain;
+- that work occurred after intent creation or before the EVM deadline;
+- independent work for swaps whose histories share a qualifying work blob; or
+- uniqueness outside one settlement-contract deployment.
+
+The design explicitly assumes that sufficient chosen-key target work cannot be
+obtained for a work block that was never included in the configured Monero
+blockchain, and treats one-block inclusion as sufficient. That is a materially
+narrower and different trust model from a Monero light client.
+
+## Operational requirements
+
+- Users must obtain the current Monero tip from independent endpoints and sign
+  `minPaymentHeight` as one greater than the highest observed tip.
+- Solvers must preflight the exact address, network, amount, height, difficulty,
+  link budget, proving latency, EVM deadline, and replacement-refund behavior
+  before bidding.
+- A solver must use a distinct Monero transaction ID per swap in this deployment.
+- A bidding address that cannot accept a 10,000-gas ETH call accepts permanent
+  forfeiture risk when displaced.
+- Contract users and winners must be able to accept exact native-ETH terminal
+  transfers; a rejecting receiver leaves the transition live and retryable.
+- EVM timestamps, not block numbers, govern every auction and deadline boundary.
+- Economic parameters must be independently modeled. A bond penalizes default;
+  it does not make a fraudulent but proof-valid certificate harder to produce.
+
+## Immutable deployment boundary
+
+The verifier, parent program vkey, economic parameters, network/version domain,
+maximum link count, and gas policy are immutable. Upgrades require a new
+deployment. Existing swaps stay governed by the contract they funded.
+
+The 100,000-gas replacement threshold applies only to the pinned Solidity
+0.8.35 via-IR Prague runtime described in `docs/GAS_DERIVATION.md`. Re-derive it
+for any changed source, toolchain, optimizer setting, or supported gas schedule.
+
+## Review status
+
+Automated tests cover the predicate domains, ABI binding, contract transitions,
+reentrancy callbacks, payout rollback, gas behavior, and stateful collateral
+invariants. A retained proof is also checked against the live Ethereum SP1
+gateway. No independent audit report is included in this repository.

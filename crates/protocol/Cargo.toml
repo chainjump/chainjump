@@ -1,0 +1,15 @@
+[package]
+name = "chainjump-protocol"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+curve25519-dalek.workspace = true
+tiny-keccak.workspace = true
+
+[dev-dependencies]
+hex.workspace = true
+num-bigint = "=0.4.8"

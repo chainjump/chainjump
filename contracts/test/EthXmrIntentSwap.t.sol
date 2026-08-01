@@ -1,0 +1,782 @@
+// SPDX-License-Identifier: GPL-3.0-only
+pragma solidity 0.8.35;
+
+import { Test } from "forge-std/Test.sol";
+import { Vm } from "forge-std/Vm.sol";
+import { EthXmrIntentSwap } from "../src/EthXmrIntentSwap.sol";
+import {
+    CleanupStarvingReceiver,
+    GasBurningReceiver,
+    LargeReturnVerifier,
+    LargeReturnReceiver,
+    LargeRevertVerifier,
+    MockSP1Verifier,
+    MutatingVerifier,
+    ReenteringReceiver,
+    RefundGasRecorder,
+    RejectEther,
+    ToggleEtherReceiver
+} from "./mocks/SwapMocks.sol";
+
+contract EthXmrIntentSwapTest is Test {
+    uint32 internal constant BOND_BPS = 1_500;
+    uint32 internal constant AUCTION_SECONDS = 60;
+    uint32 internal constant MIN_WINDOW = 120;
+    uint32 internal constant MAX_WINDOW = 7 days;
+    uint32 internal constant WINDOW = 1 hours;
+    bytes32 internal constant VKEY = bytes32(uint256(0x1234));
+    bytes32 internal constant TXID = bytes32(uint256(0x9876));
+    bytes internal constant PROOF = hex"deadbeef";
+
+    MockSP1Verifier internal verifier;
+    EthXmrIntentSwap internal swapContract;
+    address internal user = makeAddr("user");
+    address internal solver = makeAddr("solver");
+    address internal secondSolver = makeAddr("second-solver");
+    address internal relayer = makeAddr("relayer");
+    bytes internal recipient;
+
+    event IntentCreated(
+        bytes32 indexed swapId,
+        address indexed user,
+        bytes recipientAddress,
+        uint256 ethPrincipal,
+        uint64 minXmrAmount,
+        uint64 minPaymentHeight,
+        uint128 randomxDifficulty,
+        uint64 auctionEndTimestamp,
+        uint64 deadlineTimestamp
+    );
+    event BestBidChanged(bytes32 indexed swapId, address indexed bestSolver, uint64 bidXmrAmount);
+    event SwapSettled(bytes32 indexed swapId, bytes32 indexed txid);
+    event SwapExpired(bytes32 indexed swapId);
+
+    function setUp() public {
+        verifier = new MockSP1Verifier();
+        swapContract = new EthXmrIntentSwap(
+            address(verifier), VKEY, BOND_BPS, AUCTION_SECONDS, MIN_WINDOW, MAX_WINDOW
+        );
+        recipient = bytes(
+            "4ADT1BtbxqEWeMKp9GgPr2NeyJXXtNxvoDawpyA4WpzFcGcoHUvXeijE66DNfohE9r1bQYaBiQjEtKE7CtkTdLwiDznFzra"
+        );
+        vm.deal(user, 1_000_000 ether);
+        vm.deal(solver, 1_000_000 ether);
+        vm.deal(secondSolver, 1_000_000 ether);
+        vm.deal(relayer, 1_000_000 ether);
+    }
+
+    function testDeploymentConstantsAndValidation() public {
+        assertEq(swapContract.SP1_VERIFIER(), address(verifier));
+        assertEq(swapContract.PROGRAM_VKEY(), VKEY);
+        assertEq(swapContract.BOND_BPS(), BOND_BPS);
+        assertEq(swapContract.AUCTION_SECONDS(), AUCTION_SECONDS);
+        assertEq(swapContract.MIN_SETTLEMENT_WINDOW_SECONDS(), MIN_WINDOW);
+        assertEq(swapContract.MAX_SETTLEMENT_WINDOW_SECONDS(), MAX_WINDOW);
+        assertEq(swapContract.BID_REFUND_GAS(), 10_000);
+        assertEq(swapContract.MAX_BLOCK_LINKS(), 64);
+
+        vm.expectRevert(EthXmrIntentSwap.InvalidVerifier.selector);
+        new EthXmrIntentSwap(address(0x1234), VKEY, 1, 1, 1, 1);
+        vm.expectRevert(EthXmrIntentSwap.InvalidProgramVKey.selector);
+        new EthXmrIntentSwap(address(verifier), bytes32(0), 1, 1, 1, 1);
+        vm.expectRevert(EthXmrIntentSwap.InvalidDeploymentParameters.selector);
+        new EthXmrIntentSwap(address(verifier), VKEY, 0, 1, 1, 1);
+        vm.expectRevert(EthXmrIntentSwap.InvalidDeploymentParameters.selector);
+        new EthXmrIntentSwap(address(verifier), VKEY, 1, 0, 1, 1);
+        vm.expectRevert(EthXmrIntentSwap.InvalidDeploymentParameters.selector);
+        new EthXmrIntentSwap(address(verifier), VKEY, 1, 1, 0, 1);
+        vm.expectRevert(EthXmrIntentSwap.InvalidDeploymentParameters.selector);
+        new EthXmrIntentSwap(address(verifier), VKEY, 1, 1, 2, 1);
+    }
+
+    function testPinnedRefundBytecodeShape() public view {
+        // Solidity 0.8.35, via-IR, 10,000 optimizer runs, Prague. This exact
+        // sequence is the `gasleft()` threshold followed by a zero-input,
+        // zero-output CALL requesting 10,000 gas, discarding its success bit,
+        // and jumping directly to the packed leader update. Any compiler or
+        // optimizer drift requires re-disassembly and gas re-derivation.
+        bytes memory expected =
+            hex"5a620186a0811061056e57505f80806105179695948194612710f1509091856104a056";
+        bytes memory runtime = address(swapContract).code;
+        uint256 matches;
+        for (uint256 i = 0; i + expected.length <= runtime.length; ++i) {
+            bool equal = true;
+            for (uint256 j = 0; j < expected.length; ++j) {
+                if (runtime[i + j] != expected[j]) {
+                    equal = false;
+                    break;
+                }
+            }
+            if (equal) ++matches;
+        }
+        assertEq(matches, 1, "refund opcode sequence changed");
+    }
+
+    function testRustGuestJournalFixtureMatchesSolidityAbiExactly() public pure {
+        bytes memory rustRecipient = bytes(
+            "4AdjxfpurQh3jkGXBaUCK19GEkqd6h4AfeYK9bfu4JT9eRNGSunPdhd43yGQYLWKxshBnnq8nRkFfPcUwfqpihwJM2iZnGr"
+        );
+        bytes memory encoded = abi.encode(
+            bytes32(uint256(0x1111111111111111111111111111111111111111111111111111111111111111)),
+            rustRecipient,
+            uint64(4_200_000_000),
+            uint64(3_123_456),
+            uint128(1),
+            bytes32(0x0cfc3ad2143a52abf08b2c11b645d30eb01b58bafd2726c6703ed1991c098a92)
+        );
+        bytes memory rustFixture =
+            hex"111111111111111111111111111111111111111111111111111111111111111100000000000000000000000000000000000000000000000000000000000000c000000000000000000000000000000000000000000000000000000000fa56ea0000000000000000000000000000000000000000000000000000000000002fa90000000000000000000000000000000000000000000000000000000000000000010cfc3ad2143a52abf08b2c11b645d30eb01b58bafd2726c6703ed1991c098a92000000000000000000000000000000000000000000000000000000000000005f3441646a78667075725168336a6b4758426155434b313947456b7164366834416665594b39626675344a543965524e4753756e506468643433794751594c574b787368426e6e71386e526b4666506355776671706968774a4d32695a6e477200";
+        assertEq(encoded.length, 320);
+        assertEq(encoded, rustFixture);
+    }
+
+    function testCreateStoresExactTermsEmitsAndDerivesDomainId() public {
+        uint256 principal = 7 ether + 3;
+        uint64 minimum = 12_345;
+        uint64 height = 4_000_000;
+        uint128 difficulty = 987_654_321;
+        uint64 auctionEnd = uint64(block.timestamp + AUCTION_SECONDS);
+        uint64 deadline = uint64(uint256(auctionEnd) + WINDOW);
+        bytes32 expectedId = keccak256(abi.encode(block.chainid, address(swapContract), 1));
+
+        vm.expectEmit(true, true, false, true, address(swapContract));
+        emit IntentCreated(
+            expectedId,
+            user,
+            recipient,
+            principal,
+            minimum,
+            height,
+            difficulty,
+            auctionEnd,
+            deadline
+        );
+        vm.prank(user);
+        bytes32 swapId = swapContract.createIntent{ value: principal }(
+            recipient, minimum, height, difficulty, WINDOW
+        );
+
+        assertEq(swapId, expectedId);
+        assertEq(swapContract.intentCounter(), 1);
+        EthXmrIntentSwap.LiveSwap memory live = swapContract.getSwap(swapId);
+        assertEq(live.user, user);
+        assertEq(live.recipientAddress, recipient);
+        assertEq(live.ethPrincipal, principal);
+        assertEq(live.bestSolver, address(0));
+        assertEq(live.bestXmrAmount, minimum - 1);
+        assertEq(live.minPaymentHeight, height);
+        assertEq(live.randomxDifficulty, difficulty);
+        assertEq(live.auctionEndTimestamp, auctionEnd);
+        assertEq(live.deadlineTimestamp, deadline);
+        assertEq(uint256(live.deadlineTimestamp) - live.auctionEndTimestamp, WINDOW);
+        assertEq(address(swapContract).balance, principal);
+    }
+
+    function testCreateRejectsEveryInvalidTermWithoutIncrementingCounter() public {
+        vm.startPrank(user);
+        vm.expectRevert(EthXmrIntentSwap.InvalidRecipientLength.selector);
+        swapContract.createIntent{ value: 1 }(new bytes(94), 1, 1, 1, WINDOW);
+        vm.expectRevert(EthXmrIntentSwap.InvalidRecipientLength.selector);
+        swapContract.createIntent{ value: 1 }(new bytes(96), 1, 1, 1, WINDOW);
+        vm.expectRevert(EthXmrIntentSwap.ZeroPrincipal.selector);
+        swapContract.createIntent(recipient, 1, 1, 1, WINDOW);
+        vm.expectRevert(EthXmrIntentSwap.ZeroIntentField.selector);
+        swapContract.createIntent{ value: 1 }(recipient, 0, 1, 1, WINDOW);
+        vm.expectRevert(EthXmrIntentSwap.ZeroIntentField.selector);
+        swapContract.createIntent{ value: 1 }(recipient, 1, 0, 1, WINDOW);
+        vm.expectRevert(EthXmrIntentSwap.ZeroIntentField.selector);
+        swapContract.createIntent{ value: 1 }(recipient, 1, 1, 0, WINDOW);
+        vm.expectRevert(EthXmrIntentSwap.InvalidSettlementWindow.selector);
+        swapContract.createIntent{ value: 1 }(recipient, 1, 1, 1, MIN_WINDOW - 1);
+        vm.expectRevert(EthXmrIntentSwap.InvalidSettlementWindow.selector);
+        swapContract.createIntent{ value: 1 }(recipient, 1, 1, 1, MAX_WINDOW + 1);
+        vm.stopPrank();
+        assertEq(swapContract.intentCounter(), 0);
+        assertEq(address(swapContract).balance, 0);
+    }
+
+    function testCreateAcceptsWindowEndpoints() public {
+        vm.startPrank(user);
+        swapContract.createIntent{ value: 1 }(recipient, 1, 1, 1, MIN_WINDOW);
+        swapContract.createIntent{ value: 1 }(recipient, 1, 1, 1, MAX_WINDOW);
+        vm.stopPrank();
+        assertEq(swapContract.intentCounter(), 2);
+    }
+
+    function testCreateChecksUint64TimestampNarrowing() public {
+        vm.warp(uint256(type(uint64).max) - AUCTION_SECONDS);
+        vm.prank(user);
+        vm.expectRevert(EthXmrIntentSwap.TimestampOverflow.selector);
+        swapContract.createIntent{ value: 1 }(recipient, 1, 1, 1, MIN_WINDOW);
+
+        vm.warp(uint256(type(uint64).max) + 1);
+        vm.prank(user);
+        vm.expectRevert(EthXmrIntentSwap.TimestampOverflow.selector);
+        swapContract.createIntent{ value: 1 }(recipient, 1, 1, 1, MIN_WINDOW);
+    }
+
+    function testBondUsesFullPrecisionCeilingAndCreationChecksCombinedOverflow() public {
+        assertEq(swapContract.solverBond(1), 1);
+        assertEq(swapContract.solverBond(10_000), 1_500);
+        assertEq(swapContract.solverBond(10_001), 1_501);
+        uint256 largePrincipal = type(uint256).max / BOND_BPS;
+        uint256 largeProduct = largePrincipal * BOND_BPS;
+        assertEq(
+            swapContract.solverBond(largePrincipal),
+            largeProduct / 10_000 + (largeProduct % 10_000 == 0 ? 0 : 1)
+        );
+
+        uint256 principal = type(uint256).max;
+        vm.deal(user, principal);
+        vm.prank(user);
+        vm.expectRevert(EthXmrIntentSwap.PrincipalAndBondOverflow.selector);
+        swapContract.createIntent{ value: principal }(recipient, 1, 1, 1, WINDOW);
+
+        EthXmrIntentSwap hugeBps =
+            new EthXmrIntentSwap(address(verifier), VKEY, type(uint32).max, 1, 1, 1);
+        vm.expectRevert(EthXmrIntentSwap.BondOverflow.selector);
+        hugeBps.solverBond(type(uint256).max);
+    }
+
+    function testFirstBidAndReplacementRefundAtAuctionBoundary() public {
+        (bytes32 swapId, EthXmrIntentSwap.LiveSwap memory live) = _create(10 ether);
+        uint256 bond = swapContract.solverBond(live.ethPrincipal);
+        uint256 solverBefore = solver.balance;
+
+        vm.expectEmit(true, true, false, true, address(swapContract));
+        emit BestBidChanged(swapId, solver, 1_000);
+        vm.prank(solver);
+        swapContract.placeBid{ value: bond }(swapId, 1_000);
+        assertEq(solver.balance, solverBefore - bond);
+
+        uint256 secondBefore = secondSolver.balance;
+        vm.prank(secondSolver);
+        swapContract.placeBid{ value: bond }(swapId, 1_001);
+        assertEq(solver.balance, solverBefore);
+        assertEq(secondSolver.balance, secondBefore - bond);
+        assertEq(address(swapContract).balance, live.ethPrincipal + bond);
+        EthXmrIntentSwap.LiveSwap memory awarded = swapContract.getSwap(swapId);
+        assertEq(awarded.bestSolver, secondSolver);
+        assertEq(awarded.bestXmrAmount, 1_001);
+
+        vm.warp(live.auctionEndTimestamp);
+        vm.prank(solver);
+        vm.expectRevert(EthXmrIntentSwap.AuctionClosed.selector);
+        swapContract.placeBid{ value: bond }(swapId, 2_000);
+    }
+
+    function testBidChecksAllTermsBeforeAttemptingRefundAndSupportsSelfRaise() public {
+        (bytes32 swapId, EthXmrIntentSwap.LiveSwap memory live) = _create(3 ether);
+        uint256 bond = swapContract.solverBond(live.ethPrincipal);
+        vm.prank(solver);
+        swapContract.placeBid{ value: bond }(swapId, 1_000);
+
+        vm.prank(secondSolver);
+        vm.expectRevert(
+            abi.encodeWithSelector(EthXmrIntentSwap.IncorrectBond.selector, bond, bond - 1)
+        );
+        swapContract.placeBid{ value: bond - 1 }(swapId, 1_001);
+        vm.prank(secondSolver);
+        vm.expectRevert(
+            abi.encodeWithSelector(EthXmrIntentSwap.IncorrectBond.selector, bond, bond + 1)
+        );
+        swapContract.placeBid{ value: bond + 1 }(swapId, 1_001);
+        vm.prank(secondSolver);
+        vm.expectRevert(EthXmrIntentSwap.BidTooLow.selector);
+        swapContract.placeBid{ value: bond }(swapId, 1_000);
+
+        uint256 before = solver.balance;
+        vm.prank(solver);
+        swapContract.placeBid{ value: bond }(swapId, 1_500);
+        assertEq(solver.balance, before);
+        EthXmrIntentSwap.LiveSwap memory raised = swapContract.getSwap(swapId);
+        assertEq(raised.bestSolver, solver);
+        assertEq(raised.bestXmrAmount, 1_500);
+        assertEq(address(swapContract).balance, live.ethPrincipal + bond);
+    }
+
+    function testReplacementRefundFailureIsForfeitedAndNeverCredited() public {
+        RejectEther rejecting = new RejectEther();
+        vm.deal(address(rejecting), 100 ether);
+        (bytes32 swapId, EthXmrIntentSwap.LiveSwap memory live) = _create(10 ether);
+        uint256 bond = swapContract.solverBond(live.ethPrincipal);
+        vm.prank(address(rejecting));
+        swapContract.placeBid{ value: bond }(swapId, 1_000);
+
+        vm.prank(secondSolver);
+        swapContract.placeBid{ value: bond }(swapId, 1_001);
+        assertEq(address(rejecting).balance, 100 ether - bond);
+        assertEq(address(swapContract).balance, live.ethPrincipal + 2 * bond);
+
+        vm.warp(live.deadlineTimestamp);
+        uint256 userBefore = user.balance;
+        swapContract.expire(swapId);
+        assertEq(user.balance, userBefore + live.ethPrincipal + bond);
+        assertEq(address(swapContract).balance, bond);
+        vm.expectRevert(EthXmrIntentSwap.SwapNotFound.selector);
+        swapContract.getSwap(swapId);
+    }
+
+    function testLargeReturnDataCannotForceParentCopy() public {
+        LargeReturnReceiver incumbent = new LargeReturnReceiver();
+        vm.deal(address(incumbent), 100 ether);
+        (bytes32 swapId, EthXmrIntentSwap.LiveSwap memory live) = _create(2 ether);
+        uint256 bond = swapContract.solverBond(live.ethPrincipal);
+        vm.prank(address(incumbent));
+        swapContract.placeBid{ value: bond }(swapId, 1_000);
+
+        vm.prank(secondSolver);
+        swapContract.placeBid{ value: bond }(swapId, 1_001);
+        assertEq(swapContract.getSwap(swapId).bestSolver, secondSolver);
+    }
+
+    function testSettlementReconstructsExactJournalAndPaysRecordedWinnerPermissionlessly() public {
+        (bytes32 swapId, EthXmrIntentSwap.LiveSwap memory live) = _createAndBid(8 ether, solver);
+        EthXmrIntentSwap.LiveSwap memory awarded = swapContract.getSwap(swapId);
+        bytes memory publicValues = abi.encode(
+            swapId,
+            recipient,
+            awarded.bestXmrAmount,
+            awarded.minPaymentHeight,
+            awarded.randomxDifficulty,
+            TXID
+        );
+        verifier.configure(VKEY, publicValues, PROOF);
+        vm.warp(awarded.auctionEndTimestamp);
+        vm.roll(block.number + 10_000);
+        uint256 winnerBefore = solver.balance;
+        uint256 relayerBefore = relayer.balance;
+
+        vm.expectEmit(true, true, false, true, address(swapContract));
+        emit SwapSettled(swapId, TXID);
+        vm.prank(relayer);
+        swapContract.settle(swapId, TXID, PROOF);
+
+        assertEq(
+            solver.balance,
+            winnerBefore + live.ethPrincipal + swapContract.solverBond(live.ethPrincipal)
+        );
+        assertEq(relayer.balance, relayerBefore);
+        assertTrue(swapContract.usedTxid(TXID));
+        assertEq(address(swapContract).balance, 0);
+        vm.expectRevert(EthXmrIntentSwap.SwapNotFound.selector);
+        swapContract.getSwap(swapId);
+    }
+
+    function testSettlementTimestampBoundariesHaveNoGapOrOverlap() public {
+        (bytes32 first,) = _createAndBid(1 ether, solver);
+        EthXmrIntentSwap.LiveSwap memory firstLive = swapContract.getSwap(first);
+        _configureProof(first, TXID);
+        vm.warp(firstLive.auctionEndTimestamp - 1);
+        vm.expectRevert(EthXmrIntentSwap.AuctionNotEnded.selector);
+        swapContract.settle(first, TXID, PROOF);
+        vm.warp(firstLive.auctionEndTimestamp);
+        swapContract.settle(first, TXID, PROOF);
+
+        (bytes32 second,) = _createAndBid(1 ether, secondSolver);
+        EthXmrIntentSwap.LiveSwap memory secondLive = swapContract.getSwap(second);
+        bytes32 secondTxid = bytes32(uint256(TXID) + 1);
+        _configureProof(second, secondTxid);
+        vm.warp(secondLive.deadlineTimestamp - 1);
+        swapContract.settle(second, secondTxid, PROOF);
+
+        (bytes32 third,) = _createAndBid(1 ether, solver);
+        EthXmrIntentSwap.LiveSwap memory thirdLive = swapContract.getSwap(third);
+        bytes32 thirdTxid = bytes32(uint256(TXID) + 2);
+        _configureProof(third, thirdTxid);
+        vm.warp(thirdLive.deadlineTimestamp);
+        vm.expectRevert(EthXmrIntentSwap.SettlementDeadlineReached.selector);
+        swapContract.settle(third, thirdTxid, PROOF);
+        swapContract.expire(third);
+    }
+
+    function testNoBidAndWinnerExpirationBoundaries() public {
+        (bytes32 noBid, EthXmrIntentSwap.LiveSwap memory noBidLive) = _create(2 ether);
+        vm.warp(noBidLive.auctionEndTimestamp - 1);
+        vm.expectRevert(EthXmrIntentSwap.AuctionNotEnded.selector);
+        swapContract.expire(noBid);
+        vm.warp(noBidLive.auctionEndTimestamp);
+        uint256 beforeNoBid = user.balance;
+        vm.expectEmit(true, false, false, true, address(swapContract));
+        emit SwapExpired(noBid);
+        swapContract.expire(noBid);
+        assertEq(user.balance, beforeNoBid + noBidLive.ethPrincipal);
+
+        (bytes32 withBid, EthXmrIntentSwap.LiveSwap memory bidLive) = _createAndBid(2 ether, solver);
+        vm.warp(bidLive.deadlineTimestamp - 1);
+        vm.expectRevert(EthXmrIntentSwap.SettlementDeadlineNotReached.selector);
+        swapContract.expire(withBid);
+        vm.warp(bidLive.deadlineTimestamp);
+        uint256 beforeDefault = user.balance;
+        swapContract.expire(withBid);
+        assertEq(
+            user.balance,
+            beforeDefault + bidLive.ethPrincipal + swapContract.solverBond(bidLive.ethPrincipal)
+        );
+    }
+
+    function testRejectedSettlementPayoutRollsBackEverythingAndRemainsExpirable() public {
+        RejectEther rejecting = new RejectEther();
+        vm.deal(address(rejecting), 100 ether);
+        (bytes32 swapId, EthXmrIntentSwap.LiveSwap memory live) =
+            _createAndBid(4 ether, address(rejecting));
+        _configureProof(swapId, TXID);
+        vm.warp(live.auctionEndTimestamp);
+        uint256 contractBefore = address(swapContract).balance;
+
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                EthXmrIntentSwap.EthTransferFailed.selector,
+                address(rejecting),
+                live.ethPrincipal + swapContract.solverBond(live.ethPrincipal)
+            )
+        );
+        swapContract.settle(swapId, TXID, PROOF);
+        assertFalse(swapContract.usedTxid(TXID));
+        assertEq(swapContract.getSwap(swapId).bestSolver, address(rejecting));
+        assertEq(address(swapContract).balance, contractBefore);
+
+        vm.warp(live.deadlineTimestamp);
+        swapContract.expire(swapId);
+        assertFalse(swapContract.usedTxid(TXID));
+    }
+
+    function testRejectedExpirationRollsBackAndCanBeRetried() public {
+        ToggleEtherReceiver rejectingUser = new ToggleEtherReceiver();
+        vm.deal(address(rejectingUser), 100 ether);
+        vm.prank(address(rejectingUser));
+        bytes32 swapId =
+            swapContract.createIntent{ value: 3 ether }(recipient, 1_000, 4_000_000, 100, WINDOW);
+        EthXmrIntentSwap.LiveSwap memory live = swapContract.getSwap(swapId);
+        vm.warp(live.auctionEndTimestamp);
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                EthXmrIntentSwap.EthTransferFailed.selector,
+                address(rejectingUser),
+                uint256(3 ether)
+            )
+        );
+        swapContract.expire(swapId);
+        assertEq(swapContract.getSwap(swapId).user, address(rejectingUser));
+
+        rejectingUser.setReject(false);
+        uint256 before = address(rejectingUser).balance;
+        swapContract.expire(swapId);
+        assertEq(address(rejectingUser).balance, before + 3 ether);
+    }
+
+    function testInvalidProofAndStaticcallViolationDoNotMutateState() public {
+        (bytes32 swapId, EthXmrIntentSwap.LiveSwap memory live) = _createAndBid(2 ether, solver);
+        vm.warp(live.auctionEndTimestamp);
+        verifier.setAccept(false);
+        vm.expectRevert(EthXmrIntentSwap.ProofVerificationFailed.selector);
+        swapContract.settle(swapId, TXID, PROOF);
+        assertFalse(swapContract.usedTxid(TXID));
+        assertEq(swapContract.getSwap(swapId).bestSolver, solver);
+
+        MutatingVerifier mutating = new MutatingVerifier();
+        EthXmrIntentSwap staticTarget = new EthXmrIntentSwap(
+            address(mutating), VKEY, BOND_BPS, AUCTION_SECONDS, MIN_WINDOW, MAX_WINDOW
+        );
+        vm.prank(user);
+        bytes32 staticId =
+            staticTarget.createIntent{ value: 1 ether }(recipient, 1_000, 4_000_000, 100, WINDOW);
+        uint256 bond = staticTarget.solverBond(1 ether);
+        vm.prank(solver);
+        staticTarget.placeBid{ value: bond }(staticId, 1_000);
+        vm.warp(staticTarget.getSwap(staticId).auctionEndTimestamp);
+        vm.expectRevert(EthXmrIntentSwap.ProofVerificationFailed.selector);
+        staticTarget.settle(staticId, TXID, PROOF);
+        assertEq(mutating.touched(), 0);
+        assertEq(staticTarget.getSwap(staticId).bestSolver, solver);
+    }
+
+    function testVerifierReturnDataIsNeverCopiedAndLargeRevertIsNormalized() public {
+        LargeReturnVerifier returning = new LargeReturnVerifier();
+        EthXmrIntentSwap returnTarget = new EthXmrIntentSwap(
+            address(returning), VKEY, BOND_BPS, AUCTION_SECONDS, MIN_WINDOW, MAX_WINDOW
+        );
+        vm.prank(user);
+        bytes32 returnId =
+            returnTarget.createIntent{ value: 1 ether }(recipient, 1_000, 4_000_000, 100, WINDOW);
+        uint256 bond = returnTarget.solverBond(1 ether);
+        vm.prank(solver);
+        returnTarget.placeBid{ value: bond }(returnId, 1_000);
+        vm.warp(returnTarget.getSwap(returnId).auctionEndTimestamp);
+        returnTarget.settle(returnId, TXID, PROOF);
+        assertTrue(returnTarget.usedTxid(TXID));
+
+        LargeRevertVerifier reverting = new LargeRevertVerifier();
+        EthXmrIntentSwap revertTarget = new EthXmrIntentSwap(
+            address(reverting), VKEY, BOND_BPS, AUCTION_SECONDS, MIN_WINDOW, MAX_WINDOW
+        );
+        vm.prank(user);
+        bytes32 revertId =
+            revertTarget.createIntent{ value: 1 ether }(recipient, 1_000, 4_000_000, 100, WINDOW);
+        bond = revertTarget.solverBond(1 ether);
+        vm.prank(solver);
+        revertTarget.placeBid{ value: bond }(revertId, 1_000);
+        vm.warp(revertTarget.getSwap(revertId).auctionEndTimestamp);
+        vm.expectRevert(EthXmrIntentSwap.ProofVerificationFailed.selector);
+        revertTarget.settle(revertId, TXID, PROOF);
+        assertEq(revertTarget.getSwap(revertId).bestSolver, solver);
+        assertFalse(revertTarget.usedTxid(TXID));
+    }
+
+    function testSameTxidRaceConsumesOnlyFirstSuccessfulSettlement() public {
+        (bytes32 first, EthXmrIntentSwap.LiveSwap memory firstLive) = _createAndBid(2 ether, solver);
+        (bytes32 second, EthXmrIntentSwap.LiveSwap memory secondLive) =
+            _createAndBid(3 ether, secondSolver);
+        vm.warp(
+            firstLive.auctionEndTimestamp > secondLive.auctionEndTimestamp
+                ? firstLive.auctionEndTimestamp
+                : secondLive.auctionEndTimestamp
+        );
+        _configureProof(first, TXID);
+        swapContract.settle(first, TXID, PROOF);
+        _configureProof(second, TXID);
+        vm.expectRevert(EthXmrIntentSwap.TransactionAlreadyUsed.selector);
+        swapContract.settle(second, TXID, PROOF);
+        assertEq(swapContract.getSwap(second).bestSolver, secondSolver);
+    }
+
+    function testMissingAndDeletedIdsAreRejectedUniformly() public {
+        bytes32 missing = bytes32(uint256(999));
+        vm.expectRevert(EthXmrIntentSwap.SwapNotFound.selector);
+        swapContract.getSwap(missing);
+        vm.expectRevert(EthXmrIntentSwap.SwapNotFound.selector);
+        swapContract.placeBid(missing, 1);
+        vm.expectRevert(EthXmrIntentSwap.SwapNotFound.selector);
+        swapContract.settle(missing, TXID, PROOF);
+        vm.expectRevert(EthXmrIntentSwap.SwapNotFound.selector);
+        swapContract.expire(missing);
+
+        (bytes32 swapId, EthXmrIntentSwap.LiveSwap memory live) = _create(1 ether);
+        vm.warp(live.auctionEndTimestamp);
+        swapContract.expire(swapId);
+        vm.expectRevert(EthXmrIntentSwap.SwapNotFound.selector);
+        swapContract.expire(swapId);
+    }
+
+    function testForcedEtherRemainsUnallocatedSurplus() public {
+        (bytes32 swapId, EthXmrIntentSwap.LiveSwap memory live) = _create(1 ether);
+        vm.deal(address(swapContract), address(swapContract).balance + 5 ether);
+        assertEq(address(swapContract).balance, 6 ether);
+        vm.warp(live.auctionEndTimestamp);
+        swapContract.expire(swapId);
+        assertEq(address(swapContract).balance, 5 ether);
+    }
+
+    function testEveryMutatingEntryPointSharesGuardDuringTerminalTransfer() public {
+        for (uint8 action = 0; action < 4; ++action) {
+            ReenteringReceiver receiver = new ReenteringReceiver(swapContract);
+            receiver.setAction(action);
+            vm.deal(address(receiver), 100 ether);
+            (bytes32 swapId, EthXmrIntentSwap.LiveSwap memory live) =
+                _createAndBid(1 ether, address(receiver));
+            _configureProof(swapId, bytes32(uint256(TXID) + action));
+            vm.warp(live.auctionEndTimestamp);
+            swapContract.settle(swapId, bytes32(uint256(TXID) + action), PROOF);
+        }
+    }
+
+    function testEveryMutatingEntryPointSharesGuardDuringExpirationTransfer() public {
+        for (uint8 action = 0; action < 4; ++action) {
+            ReenteringReceiver receiver = new ReenteringReceiver(swapContract);
+            receiver.setAction(action);
+            vm.deal(address(receiver), 100 ether);
+            vm.prank(address(receiver));
+            bytes32 swapId = swapContract.createIntent{ value: 1 ether }(
+                recipient, 1_000, 4_000_000, 100, WINDOW
+            );
+            EthXmrIntentSwap.LiveSwap memory live = swapContract.getSwap(swapId);
+            vm.warp(live.auctionEndTimestamp);
+            uint256 before = address(receiver).balance;
+            swapContract.expire(swapId);
+            assertEq(address(receiver).balance, before + 1 ether);
+        }
+    }
+
+    function testEveryMutatingEntryPointSharesGuardDuringReplacementRefund() public {
+        for (uint8 action = 0; action < 4; ++action) {
+            ReenteringReceiver receiver = new ReenteringReceiver(swapContract);
+            receiver.setAction(action);
+            vm.deal(address(receiver), 100 ether);
+            (bytes32 swapId, EthXmrIntentSwap.LiveSwap memory live) = _create(1 ether);
+            uint256 bond = swapContract.solverBond(live.ethPrincipal);
+            vm.prank(address(receiver));
+            swapContract.placeBid{ value: bond }(swapId, 1_000);
+            uint256 before = address(receiver).balance;
+            vm.prank(secondSolver);
+            swapContract.placeBid{ value: bond }(swapId, 1_001);
+            assertEq(address(receiver).balance, before + bond, "refund callback failed");
+        }
+    }
+
+    function testTerminalCleanupOutOfGasRollsBackThenHighGasRetryCommits() public {
+        CleanupStarvingReceiver receiver = new CleanupStarvingReceiver();
+        vm.deal(address(receiver), 100 ether);
+        (bytes32 swapId, EthXmrIntentSwap.LiveSwap memory live) =
+            _createAndBid(1 ether, address(receiver));
+        _configureProof(swapId, TXID);
+        vm.warp(live.auctionEndTimestamp);
+        uint256 receiverBefore = address(receiver).balance;
+        bytes memory callData = abi.encodeCall(swapContract.settle, (swapId, TXID, PROOF));
+
+        (bool lowGasSuccess,) = address(swapContract).call{ gas: 80_000 }(callData);
+        assertFalse(lowGasSuccess);
+        assertEq(address(receiver).balance, receiverBefore);
+        assertFalse(swapContract.usedTxid(TXID));
+        assertEq(swapContract.getSwap(swapId).bestSolver, address(receiver));
+
+        (bool success,) = address(swapContract).call{ gas: 1_000_000 }(callData);
+        assertTrue(success);
+        assertEq(
+            address(receiver).balance,
+            receiverBefore + live.ethPrincipal + swapContract.solverBond(live.ethPrincipal)
+        );
+        assertTrue(swapContract.usedTxid(TXID));
+    }
+
+    function testGasBurningRefundCannotVetoReplacement() public {
+        GasBurningReceiver burner = new GasBurningReceiver();
+        vm.deal(address(burner), 100 ether);
+        (bytes32 swapId, EthXmrIntentSwap.LiveSwap memory live) = _create(1 ether);
+        uint256 bond = swapContract.solverBond(live.ethPrincipal);
+        vm.prank(address(burner));
+        swapContract.placeBid{ value: bond }(swapId, 1_000);
+        vm.prank(secondSolver);
+        swapContract.placeBid{ value: bond }(swapId, 1_001);
+        assertEq(swapContract.getSwap(swapId).bestSolver, secondSolver);
+        assertEq(address(swapContract).balance, live.ethPrincipal + 2 * bond);
+    }
+
+    function testUnderGassedReplacementRevertsBeforeRefundAndWellFundedCallDeliversAllowance()
+        public
+    {
+        RefundGasRecorder recorder = new RefundGasRecorder();
+        vm.deal(address(recorder), 100 ether);
+        (bytes32 swapId, EthXmrIntentSwap.LiveSwap memory live) = _create(1 ether);
+        uint256 bond = swapContract.solverBond(live.ethPrincipal);
+        vm.prank(address(recorder));
+        swapContract.placeBid{ value: bond }(swapId, 1_000);
+
+        bytes memory callData = abi.encodeCall(swapContract.placeBid, (swapId, uint64(1_001)));
+        vm.recordLogs();
+        vm.prank(secondSolver);
+        (bool lowGasSuccess, bytes memory lowGasReturn) =
+            address(swapContract).call{ value: bond, gas: 100_000 }(callData);
+        assertFalse(lowGasSuccess);
+        assertEq(lowGasReturn.length, 68);
+        bytes4 selector;
+        uint256 available;
+        uint256 required;
+        assembly ("memory-safe") {
+            selector := mload(add(lowGasReturn, 32))
+            available := mload(add(lowGasReturn, 36))
+            required := mload(add(lowGasReturn, 68))
+        }
+        assertEq(selector, EthXmrIntentSwap.InsufficientGasForRefund.selector);
+        assertLt(available, swapContract.MIN_GAS_BEFORE_REFUND());
+        assertEq(required, swapContract.MIN_GAS_BEFORE_REFUND());
+        assertEq(vm.getRecordedLogs().length, 0);
+        assertEq(swapContract.getSwap(swapId).bestSolver, address(recorder));
+
+        vm.recordLogs();
+        vm.prank(secondSolver);
+        (bool success,) = address(swapContract).call{ value: bond, gas: 300_000 }(callData);
+        assertTrue(success);
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        bytes32 signature = keccak256("GasReceived(uint256,uint256)");
+        bool found;
+        for (uint256 i = 0; i < logs.length; ++i) {
+            if (logs[i].emitter == address(recorder) && logs[i].topics[0] == signature) {
+                (uint256 gasAtEntry, uint256 amount) = abi.decode(logs[i].data, (uint256, uint256));
+                assertGe(gasAtEntry, 10_000);
+                assertEq(amount, bond);
+                found = true;
+            }
+        }
+        assertTrue(found);
+    }
+
+    function testColdEmptyIncumbentReceivesRefundAtMaximumApplicableCallCost() public {
+        address emptyIncumbent = makeAddr("empty-incumbent");
+        (bytes32 swapId, EthXmrIntentSwap.LiveSwap memory live) = _create(1 ether);
+        uint256 bond = swapContract.solverBond(live.ethPrincipal);
+        vm.deal(emptyIncumbent, bond);
+        vm.prank(emptyIncumbent);
+        swapContract.placeBid{ value: bond }(swapId, 1_000);
+        assertEq(emptyIncumbent.balance, 0);
+        assertEq(emptyIncumbent.code.length, 0);
+
+        vm.cool(emptyIncumbent);
+        vm.prank(secondSolver);
+        swapContract.placeBid{ value: bond }(swapId, 1_001);
+        assertEq(emptyIncumbent.balance, bond);
+        assertEq(swapContract.getSwap(swapId).bestSolver, secondSolver);
+    }
+
+    function testAllDecisionsIgnoreBlockNumberAndPermitRepeatedOrJumpingTimestamps() public {
+        (bytes32 swapId, EthXmrIntentSwap.LiveSwap memory live) = _create(1 ether);
+        uint256 bond = swapContract.solverBond(live.ethPrincipal);
+        uint256 timestamp = block.timestamp;
+        vm.roll(type(uint64).max);
+        assertEq(block.timestamp, timestamp);
+        vm.prank(solver);
+        swapContract.placeBid{ value: bond }(swapId, 1_000);
+
+        _configureProof(swapId, TXID);
+        vm.roll(1);
+        vm.expectRevert(EthXmrIntentSwap.AuctionNotEnded.selector);
+        swapContract.settle(swapId, TXID, PROOF);
+        vm.warp(live.auctionEndTimestamp);
+        vm.roll(1);
+        swapContract.settle(swapId, TXID, PROOF);
+    }
+
+    function testFuzzBondRoundingForSafeDirectProduct(uint128 principal, uint32 bps) public {
+        bps = uint32(bound(bps, 1, type(uint32).max));
+        EthXmrIntentSwap target = new EthXmrIntentSwap(address(verifier), VKEY, bps, 1, 1, 1);
+        uint256 expected = (uint256(principal) * bps + 9_999) / 10_000;
+        assertEq(target.solverBond(principal), expected);
+    }
+
+    function _create(uint256 principal)
+        internal
+        returns (bytes32 swapId, EthXmrIntentSwap.LiveSwap memory live)
+    {
+        vm.prank(user);
+        swapId = swapContract.createIntent{ value: principal }(
+            recipient, 1_000, 4_000_000, 100, WINDOW
+        );
+        live = swapContract.getSwap(swapId);
+    }
+
+    function _createAndBid(uint256 principal, address bidder)
+        internal
+        returns (bytes32 swapId, EthXmrIntentSwap.LiveSwap memory live)
+    {
+        (swapId, live) = _create(principal);
+        uint256 bond = swapContract.solverBond(principal);
+        vm.prank(bidder);
+        swapContract.placeBid{ value: bond }(swapId, 1_000);
+        live = swapContract.getSwap(swapId);
+    }
+
+    function _configureProof(bytes32 swapId, bytes32 txid) internal {
+        EthXmrIntentSwap.LiveSwap memory live = swapContract.getSwap(swapId);
+        verifier.configure(
+            VKEY,
+            abi.encode(
+                swapId,
+                live.recipientAddress,
+                live.bestXmrAmount,
+                live.minPaymentHeight,
+                live.randomxDifficulty,
+                txid
+            ),
+            PROOF
+        );
+    }
+}

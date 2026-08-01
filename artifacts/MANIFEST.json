@@ -1,0 +1,61 @@
+{
+  "schema": "chainjump-release-artifacts-v1",
+  "createdAtUtc": "2026-08-01",
+  "program": {
+    "name": "chainjump-program",
+    "elf": "chainjump-program",
+    "elfBytes": 369952,
+    "elfSha256": "b62845cfe982f5b6f3706b68d9b212579f31d4dc993f4a964068944474f27a52",
+    "vkeyFile": "chainjump-program.vkey",
+    "vkey": "0x00a52d9a646c0278860d0999fde491673e9990c57a9d7d7c478dbed5bd5e0da2",
+    "publicValuesEncoding": "abi.encode(bytes32,bytes,uint64,uint64,uint128,bytes32)",
+    "publicValuesBytes": 320,
+    "maximumPrivateHintBytes": 2500000
+  },
+  "build": {
+    "sp1Version": "6.3.1",
+    "dockerImage": "ghcr.io/succinctlabs/sp1:v6.3.1",
+    "dockerImageDigest": "sha256:0942a27dbe8e38f4b14f3732e779df4027b17bde93e9fbc9e8c773c15eb63400",
+    "locked": true,
+    "byteIdenticalDockerBuildsObserved": 3,
+    "sourceChecksums": "SOURCE_SHA256SUMS"
+  },
+  "sourcePins": {
+    "protocolVersion": "0.4",
+    "protocolSpecificationSha256": "91da3a59e3a1e4d4d0ff1c669a2a52bf43d6c1d7f62f5307830ffce1257c0166",
+    "cargoLockSha256": "a28f5f47522dff5e6cb1ba6898a0954cc6aac04d18302e3d8ac76768b19a34bc",
+    "randomxSp1GitRevision": "a7de1d52c5d2c507f7c8bd6cbaa95f3fa52a8b0a",
+    "moneroGitRevision": "25baaafad81a6e202a0cb5ee6df0b2c9b8a6ec64"
+  },
+  "solidity": {
+    "compiler": "0.8.35",
+    "evmVersion": "prague",
+    "viaIr": true,
+    "optimizerRuns": 10000,
+    "unlinkedRuntimeBytes": 5931,
+    "unlinkedRuntimeKeccak256": "0xec6945a295ba34313b020ed98bb85997369c36ed8ec3ac4fb9cf173194ff3233",
+    "ethereumMainnetSp1Groth16Gateway": "0x397A5f7f3dBd538f23DE225B51f532c34448dA9B"
+  },
+  "networkProof": {
+    "parentProgramProofRetained": true,
+    "requestId": "0x53193846e9c29505acd0e9e1cf1c369827f7cea8db731226de46525e98e6a860",
+    "explorerUrl": "https://explorer.succinct.xyz/request/0x53193846e9c29505acd0e9e1cf1c369827f7cea8db731226de46525e98e6a860",
+    "createdAtUtc": "2026-08-01T06:33:10Z",
+    "fulfilledAtUtc": "2026-08-01T06:35:13Z",
+    "cycles": 6457937827,
+    "proverGasUnits": 7810523222,
+    "requestCostProveWei": "3094173895480000000",
+    "sdkProofFile": "../evidence/network-proof/proof.bin",
+    "sdkProofBytes": 2015,
+    "sdkProofSha256": "66cda682ef228337a093e04c4160d23740ff5df4c0c6aaf3e5c4a75f289ba5f9",
+    "evmProofFile": "../evidence/network-proof/proof-evm.hex",
+    "evmProofDecodedBytes": 356,
+    "evmProofFileSha256": "a80cfa6ea51ad0c01e3231d99b4e4ae151a16a224a28bf6cb2808da07834e57c",
+    "publicValuesFile": "../evidence/network-proof/public-values.hex",
+    "publicValuesDecodedBytes": 320,
+    "publicValuesDecodedSha256": "395eb061f6b26b2591a0975d583b2ba355cc01cbb1dbbc01468454b21fec5f59",
+    "sp1LocalVerificationPassed": true,
+    "ethereumMainnetEthCallPassed": true,
+    "ethereumTransactionBroadcast": false
+  }
+}
