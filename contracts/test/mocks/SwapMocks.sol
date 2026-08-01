@@ -104,8 +104,12 @@ contract ReenteringReceiver {
         } else {
             callData = abi.encodeCall(target.expire, (bytes32(0)));
         }
-        (bool success,) = address(target).call(callData);
-        require(!success, "reentry succeeded");
+        (bool success, bytes memory returnData) = address(target).call(callData);
+        require(!success && returnData.length == 4, "unexpected reentry result");
+        // The length check proves that this comparison consumes the complete revert payload.
+        // forge-lint: disable-next-line(unsafe-typecast)
+        bytes4 selector = bytes4(returnData);
+        require(selector == EthXmrIntentSwap.Reentrancy.selector, "unexpected reentry result");
     }
 }
 

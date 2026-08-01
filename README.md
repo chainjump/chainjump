@@ -1,8 +1,8 @@
 # Chainjump ETH-to-XMR intent swap
 
 This repository implements version 0.4 of the bonded ETH-to-XMR intent-swap
-specification in `../ETH_TO_XMR_INTENT_SWAP_PROTOCOL.md`. It contains the fixed
-SP1 guest predicate and the immutable Ethereum settlement contract. Solver and
+specification in [SPECIFICATION.md](SPECIFICATION.md). It contains the fixed SP1
+guest predicate and the immutable Ethereum settlement contract. Solver and
 web-application code are deliberately out of scope.
 
 The implementation is deployment-oriented, but it is not a statement that the
@@ -23,8 +23,8 @@ and privacy disclosures before real funds are used.
 - `contracts/test`: unit, fuzz, callback/reentrancy, gas-regression, invariant,
   cross-language journal, and live-gateway fork tests.
 
-The completed local, live-proof, and read-only gateway validation record is in
-[docs/VALIDATION.md](docs/VALIDATION.md).
+The current local validation record and clearly separated historical
+live-proof/gateway evidence are in [docs/VALIDATION.md](docs/VALIDATION.md).
 
 The successful path is:
 
@@ -72,18 +72,18 @@ forge test
 forge lint
 ```
 
-The optional read-only Ethereum fork test verifies a retained SP1 proof through
-the deployed mainnet gateway:
+The optional read-only Ethereum fork test verifies a historical SP1 proof
+through the deployed mainnet gateway:
 
 ```bash
 ETHEREUM_MAINNET_RPC_URL='<rpc-url>' \
   forge test --match-path contracts/test/SP1GatewayFork.t.sol -vv
 ```
 
-It spends no funds and skips when the environment variable is absent. The
-retained proof belongs to this complete parent guest and checks its exact vkey,
-320-byte public journal, and 356-byte proof against the live mainnet gateway,
-both directly and through the production contract's settlement path.
+It spends no funds and skips when the environment variable is absent. The proof
+belongs to the superseded guest identity recorded under
+`evidence/network-proof`; it remains a regression fixture for the live gateway
+and production settlement path, but it is not a proof for the current vkey.
 
 ## Reproduce the guest
 
@@ -106,18 +106,22 @@ Compare the result with `artifacts/chainjump-program`,
 derived from this complete parent ELF; the adjacent RandomX program's vkey is
 not reusable.
 
-The retained release identity is:
+The current release identity is:
 
 | Item | Value |
 | --- | --- |
-| ELF size | 369,952 bytes |
-| ELF SHA-256 | `b62845cfe982f5b6f3706b68d9b212579f31d4dc993f4a964068944474f27a52` |
-| Parent vkey | `0x00a52d9a646c0278860d0999fde491673e9990c57a9d7d7c478dbed5bd5e0da2` |
+| ELF size | 365,336 bytes |
+| ELF SHA-256 | `69573a59b654882efcfb70245bb724a883478617ab8e5297ae134f9ebddbc1bb` |
+| Parent vkey | `0x00bc073d51dc3703e62e68d6d6dbf032a0419b9a05a1ccc3b1cab91c8d5370b4` |
+| Local execution | 6,457,881,717 cycles; exact 320-byte journal matched |
 
 `artifacts/MANIFEST.json` binds those values to the source, toolchain, RandomX,
 Monero, Solidity, and verifier pins used for this build.
 
-The retained mainnet proof for that exact identity is:
+No proof has been generated for the current identity. No proving request was
+submitted while producing these artifacts. The retained mainnet proof below is
+historical and belongs only to ELF
+`b62845cf…74f27a52` / vkey `0x00a52d9a…5e0da2`:
 
 | Item | Value |
 | --- | --- |
@@ -127,14 +131,14 @@ The retained mainnet proof for that exact identity is:
 | [EVM proof](evidence/network-proof/proof-evm.hex) | 356 decoded bytes |
 | Verification | SP1 local verification and Ethereum-mainnet gateway `eth_call` passed |
 
-Full request, cost, diagnostic, and checksum evidence is in
+Full historical request, cost, diagnostic, and checksum evidence is in
 [evidence/network-proof/README.md](evidence/network-proof/README.md).
 
 ## Deploy
 
-Deployment is intentionally a separate, explicit operation. It requires the
-reproduced parent vkey, selected immutable economic parameters, an Ethereum
-mainnet RPC endpoint, and a funded deployer key. Follow
+Deployment is intentionally a separate, explicit operation. It requires a new
+proof for the current parent vkey, selected immutable economic parameters, an
+Ethereum mainnet RPC endpoint, and a funded deployer key. Follow
 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md); do not deploy solely from the quick
 commands in this README.
 

@@ -6,9 +6,9 @@ artifact manifest.
 
 ## Protocol source
 
-- Specification: `ETH_TO_XMR_INTENT_SWAP_PROTOCOL.md`, version 0.4
-- Workspace location during implementation: `../ETH_TO_XMR_INTENT_SWAP_PROTOCOL.md`
-- SHA-256: `91da3a59e3a1e4d4d0ff1c669a2a52bf43d6c1d7f62f5307830ffce1257c0166`
+- Specification: [`SPECIFICATION.md`](../SPECIFICATION.md), version 0.4
+- Repository location: `SPECIFICATION.md`
+- SHA-256: `ff3b97ad8a4f3941310bd993c310308df68140cc7614d1f74f709d070200bd7a`
 
 ## Guest inputs
 
@@ -18,6 +18,9 @@ artifact manifest.
   `sha256:0942a27dbe8e38f4b14f3732e779df4027b17bde93e9fbc9e8c773c15eb63400`
 - `Cargo.lock` SHA-256:
   `a28f5f47522dff5e6cb1ba6898a0954cc6aac04d18302e3d8ac76768b19a34bc`
+- Vkey CLI: installed `cargo-prove` from the exact `v6.3.1` tag,
+  commit `8252c2905ce32964df68248117015c61ebb854db`, binary SHA-256
+  `e21aa7bd13ace2049ca5115ba89236cbf1d3cf716aa6dafc35c10fab6ac7e969`
 - Adjacent `randomx-sp1` revision:
   `a7de1d52c5d2c507f7c8bd6cbaa95f3fa52a8b0a`
 - Adjacent description at build: `v0.1.0-1-ga7de1d5`, clean worktree
@@ -32,6 +35,14 @@ The RandomX dependency is treated as trusted for this implementation. Its
 repository retains its own differential corpus, reproducible standalone ELF,
 vkey, live-network proof, and attribution. None of that standalone program
 identity transfers to this parent guest.
+
+Program-key setup is local. SP1's `NetworkProver::setup` name refers to the
+client used for remote proof requests, but in v6.3.1 that method delegates to
+the client's in-process `SP1LightNode`, which disassembles the ELF and runs the
+CPU setup implementation locally. The historical proof client derived its vkey
+that way before requesting a remote proof. The current vkey is also reproduced
+locally with the installed `cargo-prove` vkey command; neither identity accepts
+a vkey supplied by a remote fulfiller.
 
 A RustSec advisory scan on 2026-08-01 reported no known vulnerabilities in the
 125 locked crates. It reported one allowed maintenance warning,
@@ -64,7 +75,7 @@ hashing blob. Unsupported versions and encodings fail closed.
 - metadata hash: none
 - CBOR metadata: disabled
 - `foundry.toml` SHA-256:
-  `261f2cde5ffaaad808a2818db485305d8451bac79f5a739b99eb6df9f9e3f792`
+  `659defbd2a20628ca023562f64ec5041db2c48dcff435677db3d629c215c9489`
 
 `docs/GAS_DERIVATION.md` records the exact unlinked runtime size, digest,
 refund opcode sequence, and conservative threshold proof. Constructor
@@ -80,8 +91,9 @@ The Ethereum-mainnet deployment script is pinned to the SP1 Groth16 gateway:
 ```
 
 The optional fork test checks that address has code on chain ID 1 and accepts
-the retained complete parent-guest proof through
+the historical parent-guest proof through
 `verifyProof(bytes32,bytes,bytes)`. The proof's program identity, request,
 execution, cost, locally verified SDK serialization, EVM encoding, public
 journal, and diagnostic history are recorded in
-`evidence/network-proof/README.md`.
+`evidence/network-proof/README.md`. That proof predates the current guest
+identity and cannot authorize settlement under the current vkey.

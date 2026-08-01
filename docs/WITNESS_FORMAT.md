@@ -1,9 +1,11 @@
 # Guest wire formats
 
-The SP1 guest reads exactly one private hint. All integer fields and length
-prefixes in that hint are little-endian. The guest rejects empty input, input
-larger than 2,500,000 bytes, oversized components, noncanonical inner Monero
-encodings, and any trailing byte.
+The SP1 guest reads exactly one private vector through `sp1_zkvm::io::read_vec`.
+There is no alternate input function or preliminary raw length syscall. All
+integer fields and length prefixes in that vector are little-endian. The
+canonical decoder rejects empty input, input larger than 2,500,000 bytes,
+oversized components, noncanonical inner Monero encodings, and any trailing
+byte.
 
 ## Private witness
 

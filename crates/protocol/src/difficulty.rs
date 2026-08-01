@@ -1,11 +1,8 @@
 /// Monero's little-endian, non-truncating target predicate.
 ///
 /// Returns true exactly when `little_endian(hash) * difficulty <= 2^256 - 1`.
-pub fn meets_difficulty(hash: [u8; 32], difficulty: u128) -> bool {
-    if difficulty == 0 {
-        return false;
-    }
-
+/// The statement validator guarantees that `difficulty` is positive.
+pub(crate) fn meets_difficulty(hash: [u8; 32], difficulty: u128) -> bool {
     // Thirty-two-bit limbs keep every inner accumulation below 2^64:
     // (2^32-1)^2 + (2^32-1) + (2^32-1) < 2^64. This avoids both
     // truncation and the subtle u128 overflow possible when accumulating
@@ -26,7 +23,7 @@ pub fn meets_difficulty(hash: [u8; 32], difficulty: u128) -> bool {
         let mut carry = 0u64;
         for (j, factor_limb) in factor.into_iter().enumerate() {
             let accumulated =
-                (value_limb as u64) * (factor_limb as u64) + (product[i + j] as u64) + carry;
+                u64::from(value_limb) * u64::from(factor_limb) + u64::from(product[i + j]) + carry;
             product[i + j] = accumulated as u32;
             carry = accumulated >> 32;
         }
@@ -42,9 +39,6 @@ mod tests {
     use num_bigint::BigUint;
 
     fn oracle(hash: [u8; 32], difficulty: u128) -> bool {
-        if difficulty == 0 {
-            return false;
-        }
         let product = BigUint::from_bytes_le(&hash) * BigUint::from(difficulty);
         product < (BigUint::from(1u8) << 256usize)
     }
@@ -54,11 +48,6 @@ mod tests {
         let mut result = [0u8; 32];
         result[..encoded.len()].copy_from_slice(&encoded);
         result
-    }
-
-    #[test]
-    fn rejects_zero_difficulty() {
-        assert!(!meets_difficulty([0; 32], 0));
     }
 
     #[test]

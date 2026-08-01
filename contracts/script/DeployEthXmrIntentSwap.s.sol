@@ -25,7 +25,7 @@ contract DeployEthXmrIntentSwap is Script {
         uint32 minimumWindow = _envUint32("CHAINJUMP_MIN_SETTLEMENT_WINDOW_SECONDS");
         uint32 maximumWindow = _envUint32("CHAINJUMP_MAX_SETTLEMENT_WINDOW_SECONDS");
 
-        vm.startBroadcast(deployerPrivateKey);
+        vm.broadcast(deployerPrivateKey);
         deployed = new EthXmrIntentSwap(
             ETHEREUM_MAINNET_SP1_GROTH16_GATEWAY,
             programVKey,
@@ -34,7 +34,6 @@ contract DeployEthXmrIntentSwap is Script {
             minimumWindow,
             maximumWindow
         );
-        vm.stopBroadcast();
     }
 
     function _envUint32(string memory name) internal view returns (uint32 value) {

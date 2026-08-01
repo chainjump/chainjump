@@ -11,10 +11,6 @@ optimizer_runs = 10_000
 via_ir = true
 bytecode_hash = "none"
 cbor_metadata = false
-fs_permissions = [
-    { access = "read", path = "./artifacts" },
-    { access = "read", path = "./program/elf" },
-]
 
 [fmt]
 line_length = 100

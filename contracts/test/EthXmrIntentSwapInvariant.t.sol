@@ -101,10 +101,6 @@ contract SwapHandler is Test {
         vm.warp(block.timestamp + bound(deltaSeed, 0, 2 hours));
     }
 
-    function moveBlockNumber(uint256 blockSeed) external {
-        vm.roll(bound(blockSeed, 0, 10_000_000));
-    }
-
     function idsLength() external view returns (uint256) {
         return _ids.length;
     }

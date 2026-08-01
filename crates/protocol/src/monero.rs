@@ -21,10 +21,11 @@ const H_BYTES: [u8; 32] = [
     0x6c, 0x72, 0x51, 0xd5, 0x41, 0x54, 0xcf, 0xa9, 0x2c, 0x17, 0x3a, 0x0d, 0xd3, 0x9c, 0x1f, 0x94,
 ];
 const BASE58_ALPHABET: &[u8; 58] = b"123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+const HEX_ALPHABET: &[u8; 16] = b"0123456789abcdef";
 
 /// A supported address kind.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum AddressKind {
+pub(crate) enum AddressKind {
     /// Mainnet standard address (network byte 18).
     Standard,
     /// Mainnet subaddress (network byte 42).
@@ -32,18 +33,17 @@ pub enum AddressKind {
 }
 
 /// Fully decoded and curve-validated address material.
-#[derive(Clone, Debug)]
-pub struct DecodedAddress {
+pub(crate) struct DecodedAddress {
     /// Address family used by the outgoing-proof equation.
-    pub kind: AddressKind,
+    kind: AddressKind,
     /// Public spend key.
-    pub spend: EdwardsPoint,
+    spend: EdwardsPoint,
     /// Public view key.
-    pub view: EdwardsPoint,
+    view: EdwardsPoint,
 }
 
 /// Compute Monero's `cn_fast_hash` (Keccak-256, not SHA3-256).
-pub fn keccak256(input: &[u8]) -> [u8; 32] {
+pub(crate) fn keccak256(input: &[u8]) -> [u8; 32] {
     let mut output = [0u8; 32];
     let mut hasher = Keccak::v256();
     hasher.update(input);
@@ -52,7 +52,7 @@ pub fn keccak256(input: &[u8]) -> [u8; 32] {
 }
 
 /// Decode exactly one 95-character mainnet standard address or subaddress.
-pub fn decode_mainnet_address(address: &[u8; 95]) -> Result<DecodedAddress, VerifyError> {
+pub(crate) fn decode_mainnet_address(address: &[u8; 95]) -> Result<DecodedAddress, VerifyError> {
     let mut decoded = [0u8; 69];
     for block in 0..8 {
         decode_base58_block(
@@ -71,22 +71,16 @@ pub fn decode_mainnet_address(address: &[u8; 95]) -> Result<DecodedAddress, Veri
         MAINNET_SUBADDRESS_PREFIX => AddressKind::Subaddress,
         _ => return Err(VerifyError::Address),
     };
-    let spend = decode_prime_point(decoded[1..33].try_into().unwrap(), false)
+    let spend = decode_nonidentity_prime_point(decoded[1..33].try_into().unwrap())
         .map_err(|_| VerifyError::Address)?;
-    let view = decode_prime_point(decoded[33..65].try_into().unwrap(), false)
+    let view = decode_nonidentity_prime_point(decoded[33..65].try_into().unwrap())
         .map_err(|_| VerifyError::Address)?;
     Ok(DecodedAddress { kind, spend, view })
 }
 
 fn decode_base58_block(encoded: &[u8], output: &mut [u8]) -> Result<(), VerifyError> {
     let expected_encoded = match output.len() {
-        1 => 2,
-        2 => 3,
-        3 => 5,
-        4 => 6,
         5 => 7,
-        6 => 9,
-        7 => 10,
         8 => 11,
         _ => return Err(VerifyError::Address),
     };
@@ -105,7 +99,7 @@ fn decode_base58_block(encoded: &[u8], output: &mut [u8]) -> Result<(), VerifyEr
             .and_then(|current| current.checked_add(digit))
             .ok_or(VerifyError::Address)?;
     }
-    if output.len() < 8 && value >= (1u64 << (8 * output.len())) {
+    if output.len() == 5 && value >= (1u64 << 40) {
         return Err(VerifyError::Address);
     }
     for byte in output.iter_mut().rev() {
@@ -113,42 +107,18 @@ fn decode_base58_block(encoded: &[u8], output: &mut [u8]) -> Result<(), VerifyEr
         value >>= 8;
     }
 
-    // Reject alternate/overlong block encodings even if they decode to the
-    // same integer.
-    let mut canonical = vec![BASE58_ALPHABET[0]; expected_encoded];
-    let mut value = output
-        .iter()
-        .fold(0u64, |current, byte| (current << 8) | (*byte as u64));
-    for character in canonical.iter_mut().rev() {
-        *character = BASE58_ALPHABET[(value % 58) as usize];
-        value /= 58;
-    }
-    if canonical != encoded {
-        return Err(VerifyError::Address);
-    }
     Ok(())
 }
 
-#[derive(Clone, Debug)]
 struct Output {
     amount: u64,
     key: [u8; 32],
     view_tag: Option<u8>,
 }
 
-#[derive(Clone, Debug)]
-struct ParsedPrefix {
+struct PaymentPrefix {
     outputs: Vec<Output>,
     extra: Vec<u8>,
-    input_count: usize,
-    generator_height: Option<u64>,
-    prefix_length: usize,
-}
-
-#[derive(Clone, Copy)]
-enum PrefixKind {
-    Payment,
-    Miner,
 }
 
 struct ExtraKeys {
@@ -163,9 +133,9 @@ struct SelectedRct {
 
 /// The authenticated fields extracted from one canonical hashing blob.
 pub(crate) struct HashingBlob {
-    pub previous: [u8; 32],
-    pub transaction_root: [u8; 32],
-    pub transaction_count: u64,
+    pub(crate) previous: [u8; 32],
+    pub(crate) transaction_root: [u8; 32],
+    pub(crate) transaction_count: u64,
 }
 
 pub(crate) fn verify_payment(
@@ -173,21 +143,12 @@ pub(crate) fn verify_payment(
     address: &DecodedAddress,
 ) -> Result<[u8; 32], VerifyError> {
     let statement = &witness.statement;
-    let mut prefix_reader = Cursor::new(&witness.payment_prefix);
-    let prefix = parse_prefix(&mut prefix_reader, PrefixKind::Payment)?;
-    prefix_reader
-        .finish()
-        .map_err(|_| VerifyError::PaymentTransaction)?;
+    let prefix = parse_payment_prefix(&witness.payment_prefix)?;
     let output_index = usize::try_from(witness.output_index)
         .ok()
         .filter(|index| *index < prefix.outputs.len())
         .ok_or(VerifyError::PaymentTransaction)?;
-    let selected_rct = parse_rct_base(
-        &witness.rct_base,
-        prefix.input_count,
-        prefix.outputs.len(),
-        output_index,
-    )?;
+    let selected_rct = parse_rct_base(&witness.rct_base, prefix.outputs.len(), output_index)?;
 
     let txid = pruned_transaction_id(
         &witness.payment_prefix,
@@ -204,8 +165,8 @@ pub(crate) fn verify_payment(
             .and_then(|keys| keys.get(output_index))
             .ok_or(VerifyError::PaymentProof)?,
     };
-    let tx_key = decode_prime_point(selected_tx_key, false)?;
-    let shared = decode_prime_point(witness.out_proof.shared_secret, false)?;
+    let tx_key = decode_nonidentity_prime_point(selected_tx_key)?;
+    let shared = decode_nonidentity_prime_point(witness.out_proof.shared_secret)?;
     verify_out_proof(
         statement.swap_id,
         txid,
@@ -247,12 +208,10 @@ pub(crate) fn verify_payment(
     let mut commitment_mask_input = b"commitment_mask".to_vec();
     commitment_mask_input.extend_from_slice(&shared_scalar.to_bytes());
     let mask = hash_to_scalar(&commitment_mask_input);
-    let h = decode_prime_point(H_BYTES, true)?;
+    let h = decode_prime_point(H_BYTES)?;
     let expected_commitment = ED25519_BASEPOINT_POINT * mask + h * Scalar::from(amount);
-    let actual_commitment = decode_prime_point(selected_rct.commitment, true)?;
-    if expected_commitment != actual_commitment
-        || expected_commitment.compress().to_bytes() != selected_rct.commitment
-    {
+    let actual_commitment = decode_prime_point(selected_rct.commitment)?;
+    if expected_commitment != actual_commitment {
         return Err(VerifyError::PaymentProof);
     }
     Ok(txid)
@@ -291,8 +250,8 @@ fn verify_out_proof(
     message.extend_from_slice(&txid);
     message.extend_from_slice(b"ETH-XMR-SWAP/1:");
     for byte in swap_id {
-        message.push(hex_nibble(byte >> 4));
-        message.push(hex_nibble(byte & 0x0f));
+        message.push(HEX_ALPHABET[usize::from(byte >> 4)]);
+        message.push(HEX_ALPHABET[usize::from(byte & 0x0f)]);
     }
     let message_hash = keccak256(&message);
     let separator = keccak256(b"TXPROOF_V2");
@@ -314,155 +273,101 @@ fn verify_out_proof(
     Ok(())
 }
 
-fn hex_nibble(value: u8) -> u8 {
-    match value {
-        0..=9 => b'0' + value,
-        10..=15 => b'a' + value - 10,
-        _ => unreachable!(),
-    }
-}
-
 fn parse_rct_base(
     blob: &[u8],
-    _input_count: usize,
     output_count: usize,
     selected: usize,
 ) -> Result<SelectedRct, VerifyError> {
-    let mut reader = Cursor::new(blob);
-    let rct_type = reader
-        .varint()
-        .map_err(|_| VerifyError::PaymentTransaction)?;
+    let mut reader = Cursor::new(blob, VerifyError::PaymentTransaction);
+    let rct_type = reader.varint()?;
     if rct_type != RCT_TYPE_CLSAG && rct_type != RCT_TYPE_BULLETPROOF_PLUS {
         return Err(VerifyError::PaymentTransaction);
     }
     // Transaction fee.
-    reader
-        .varint()
-        .map_err(|_| VerifyError::PaymentTransaction)?;
+    reader.varint()?;
 
     let mut encrypted_amount = [0u8; 8];
     for index in 0..output_count {
-        let amount: [u8; 8] = reader
-            .array()
-            .map_err(|_| VerifyError::PaymentTransaction)?;
+        let amount: [u8; 8] = reader.array()?;
         if index == selected {
             encrypted_amount = amount;
         }
     }
     let mut commitment = [0u8; 32];
     for index in 0..output_count {
-        let candidate: [u8; 32] = reader
-            .array()
-            .map_err(|_| VerifyError::PaymentTransaction)?;
+        let candidate: [u8; 32] = reader.array()?;
         if index == selected {
             commitment = candidate;
         }
     }
-    reader
-        .finish()
-        .map_err(|_| VerifyError::PaymentTransaction)?;
+    reader.finish()?;
     Ok(SelectedRct {
         encrypted_amount,
         commitment,
     })
 }
 
-fn parse_prefix(reader: &mut Cursor<'_>, kind: PrefixKind) -> Result<ParsedPrefix, VerifyError> {
-    let error = match kind {
-        PrefixKind::Payment => VerifyError::PaymentTransaction,
-        PrefixKind::Miner => VerifyError::MinerTransaction,
-    };
-    if reader.varint().map_err(|_| error)? != 2 {
+fn parse_payment_prefix(blob: &[u8]) -> Result<PaymentPrefix, VerifyError> {
+    let mut reader = Cursor::new(blob, VerifyError::PaymentTransaction);
+    let error = reader.error;
+    if reader.varint()? != 2 {
         return Err(error);
     }
-    let unlock_time = reader.varint().map_err(|_| error)?;
-    if matches!(kind, PrefixKind::Payment) && unlock_time != 0 {
+    if reader.varint()? != 0 {
         return Err(error);
     }
 
-    let input_count =
-        bounded_count(reader.varint().map_err(|_| error)?, MAX_INPUTS, false).map_err(|_| error)?;
-    let mut generator_height = None;
-    let mut generator_count = 0usize;
-    let mut key_input_count = 0usize;
+    let input_count = reader.nonzero_count(MAX_INPUTS)?;
     for _ in 0..input_count {
-        match reader.byte().map_err(|_| error)? {
-            0xff => {
-                generator_count += 1;
-                let height = reader.varint().map_err(|_| error)?;
-                generator_height = Some(height);
-            }
-            0x02 => {
-                key_input_count += 1;
-                reader.varint().map_err(|_| error)?; // clear amount
-                let offsets =
-                    bounded_count(reader.varint().map_err(|_| error)?, MAX_RING_MEMBERS, false)
-                        .map_err(|_| error)?;
-                for _ in 0..offsets {
-                    reader.varint().map_err(|_| error)?;
-                }
-                reader.take(32).map_err(|_| error)?; // key image
-            }
-            _ => return Err(error),
+        if reader.byte()? != 0x02 {
+            return Err(error);
         }
-    }
-    match kind {
-        PrefixKind::Payment if generator_count != 0 || key_input_count != input_count => {
-            return Err(error)
+        reader.varint()?; // clear amount
+        let offsets = reader.nonzero_count(MAX_RING_MEMBERS)?;
+        for _ in 0..offsets {
+            reader.varint()?;
         }
-        PrefixKind::Miner if generator_count != 1 || key_input_count != 0 || input_count != 1 => {
-            return Err(error)
-        }
-        _ => {}
+        reader.take(32)?; // key image
     }
 
-    let output_count = bounded_count(reader.varint().map_err(|_| error)?, MAX_OUTPUTS, false)
-        .map_err(|_| error)?;
+    let output_count = reader.nonzero_count(MAX_OUTPUTS)?;
     let mut outputs = Vec::with_capacity(output_count);
     for _ in 0..output_count {
-        let amount = reader.varint().map_err(|_| error)?;
-        let target = reader.byte().map_err(|_| error)?;
-        let key = reader.array().map_err(|_| error)?;
-        let view_tag = match target {
-            0x02 => None,
-            0x03 => Some(reader.byte().map_err(|_| error)?),
-            _ => return Err(error),
-        };
-        outputs.push(Output {
-            amount,
-            key,
-            view_tag,
-        });
+        outputs.push(parse_output(&mut reader)?);
     }
-    let extra_length = bounded_count(reader.varint().map_err(|_| error)?, MAX_EXTRA_BYTES, true)
-        .map_err(|_| error)?;
-    let extra = reader.take(extra_length).map_err(|_| error)?.to_vec();
-    Ok(ParsedPrefix {
-        outputs,
-        extra,
-        input_count,
-        generator_height,
-        prefix_length: reader.position,
+    let extra_length = reader.count(MAX_EXTRA_BYTES)?;
+    let extra = reader.take(extra_length)?.to_vec();
+    reader.finish()?;
+    Ok(PaymentPrefix { outputs, extra })
+}
+
+fn parse_output(reader: &mut Cursor<'_>) -> Result<Output, VerifyError> {
+    let amount = reader.varint()?;
+    let target = reader.byte()?;
+    let key = reader.array()?;
+    let view_tag = match target {
+        0x02 => None,
+        0x03 => Some(reader.byte()?),
+        _ => return Err(reader.error),
+    };
+    Ok(Output {
+        amount,
+        key,
+        view_tag,
     })
 }
 
 fn parse_extra_keys(extra: &[u8], output_count: usize) -> Result<ExtraKeys, VerifyError> {
-    let mut reader = Cursor::new(extra);
+    let mut reader = Cursor::new(extra, VerifyError::PaymentTransaction);
     let mut primary = None;
     let mut additional = None;
     while !reader.is_finished() {
-        match reader.byte().map_err(|_| VerifyError::PaymentTransaction)? {
+        match reader.byte()? {
             0x00 => {
                 // Monero padding consumes the remainder and is capped at 255
                 // bytes. A following nonzero byte makes the field malformed.
                 let remaining = reader.remaining();
-                if remaining + 1 > 255
-                    || reader
-                        .take(remaining)
-                        .map_err(|_| VerifyError::PaymentTransaction)?
-                        .iter()
-                        .any(|byte| *byte != 0)
-                {
+                if remaining + 1 > 255 || reader.take(remaining)?.iter().any(|byte| *byte != 0) {
                     return Err(VerifyError::PaymentTransaction);
                 }
             }
@@ -470,85 +375,41 @@ fn parse_extra_keys(extra: &[u8], output_count: usize) -> Result<ExtraKeys, Veri
                 if primary.is_some() {
                     return Err(VerifyError::PaymentTransaction);
                 }
-                let key = reader
-                    .array()
-                    .map_err(|_| VerifyError::PaymentTransaction)?;
-                decode_prime_point(key, false)?;
+                let key = reader.array()?;
+                decode_nonidentity_prime_point(key)?;
                 primary = Some(key);
             }
             0x02 => {
-                let length = bounded_count(
-                    reader
-                        .varint()
-                        .map_err(|_| VerifyError::PaymentTransaction)?,
-                    255,
-                    true,
-                )
-                .map_err(|_| VerifyError::PaymentTransaction)?;
-                reader
-                    .take(length)
-                    .map_err(|_| VerifyError::PaymentTransaction)?;
+                let length = reader.count(255)?;
+                reader.take(length)?;
             }
             0x03 => {
-                let length = bounded_count(
-                    reader
-                        .varint()
-                        .map_err(|_| VerifyError::PaymentTransaction)?,
-                    MAX_EXTRA_BYTES,
-                    false,
-                )
-                .map_err(|_| VerifyError::PaymentTransaction)?;
-                let field = reader
-                    .take(length)
-                    .map_err(|_| VerifyError::PaymentTransaction)?;
-                let mut field_reader = Cursor::new(field);
-                field_reader
-                    .varint()
-                    .map_err(|_| VerifyError::PaymentTransaction)?;
-                field_reader
-                    .take(32)
-                    .map_err(|_| VerifyError::PaymentTransaction)?;
-                field_reader
-                    .finish()
-                    .map_err(|_| VerifyError::PaymentTransaction)?;
+                let length = reader.nonzero_count(MAX_EXTRA_BYTES)?;
+                let field = reader.take(length)?;
+                let mut field_reader = Cursor::new(field, VerifyError::PaymentTransaction);
+                field_reader.varint()?;
+                field_reader.take(32)?;
+                field_reader.finish()?;
             }
             0x04 => {
                 if additional.is_some() {
                     return Err(VerifyError::PaymentTransaction);
                 }
-                let count = bounded_count(
-                    reader
-                        .varint()
-                        .map_err(|_| VerifyError::PaymentTransaction)?,
-                    MAX_OUTPUTS,
-                    true,
-                )
-                .map_err(|_| VerifyError::PaymentTransaction)?;
+                let count = reader.count(MAX_OUTPUTS)?;
                 if count != output_count {
                     return Err(VerifyError::PaymentTransaction);
                 }
                 let mut keys = Vec::with_capacity(count);
                 for _ in 0..count {
-                    let key = reader
-                        .array()
-                        .map_err(|_| VerifyError::PaymentTransaction)?;
-                    decode_prime_point(key, false)?;
+                    let key = reader.array()?;
+                    decode_nonidentity_prime_point(key)?;
                     keys.push(key);
                 }
                 additional = Some(keys);
             }
             0xde => {
-                let length = bounded_count(
-                    reader
-                        .varint()
-                        .map_err(|_| VerifyError::PaymentTransaction)?,
-                    MAX_EXTRA_BYTES,
-                    true,
-                )
-                .map_err(|_| VerifyError::PaymentTransaction)?;
-                reader
-                    .take(length)
-                    .map_err(|_| VerifyError::PaymentTransaction)?;
+                let length = reader.count(MAX_EXTRA_BYTES)?;
+                reader.take(length)?;
             }
             _ => return Err(VerifyError::PaymentTransaction),
         }
@@ -560,47 +421,56 @@ fn parse_extra_keys(extra: &[u8], output_count: usize) -> Result<ExtraKeys, Veri
 }
 
 pub(crate) fn verify_miner_transaction(blob: &[u8]) -> Result<([u8; 32], u64), VerifyError> {
-    let mut reader = Cursor::new(blob);
-    let prefix = parse_prefix(&mut reader, PrefixKind::Miner)?;
-    if reader.varint().map_err(|_| VerifyError::MinerTransaction)? != 0 {
+    let mut reader = Cursor::new(blob, VerifyError::MinerTransaction);
+    if reader.varint()? != 2 {
         return Err(VerifyError::MinerTransaction);
     }
-    reader.finish().map_err(|_| VerifyError::MinerTransaction)?;
+    reader.varint()?; // unlock time
+    if reader.varint()? != 1 || reader.byte()? != 0xff {
+        return Err(VerifyError::MinerTransaction);
+    }
+    let height = reader.varint()?;
+    let output_count = reader.nonzero_count(MAX_OUTPUTS)?;
+    for _ in 0..output_count {
+        parse_output(&mut reader)?;
+    }
+    let extra_length = reader.count(MAX_EXTRA_BYTES)?;
+    reader.take(extra_length)?;
+    let prefix_length = reader.position;
+    if reader.varint()? != 0 {
+        return Err(VerifyError::MinerTransaction);
+    }
+    reader.finish()?;
 
-    let prefix_hash = keccak256(&blob[..prefix.prefix_length]);
-    let null_base_hash = keccak256(&blob[prefix.prefix_length..]);
+    let prefix_hash = keccak256(&blob[..prefix_length]);
+    let null_base_hash = keccak256(&blob[prefix_length..]);
     let mut input = [0u8; 96];
     input[..32].copy_from_slice(&prefix_hash);
     input[32..64].copy_from_slice(&null_base_hash);
     // A null RingCT signature has no prunable part and uses the all-zero hash.
     let txid = keccak256(&input);
-    Ok((
-        txid,
-        prefix
-            .generator_height
-            .ok_or(VerifyError::MinerTransaction)?,
-    ))
+    Ok((txid, height))
 }
 
 pub(crate) fn parse_hashing_blob(blob: &[u8]) -> Result<HashingBlob, VerifyError> {
-    let mut reader = Cursor::new(blob);
-    let major = reader.varint().map_err(|_| VerifyError::BlockLink)?;
+    let mut reader = Cursor::new(blob, VerifyError::BlockLink);
+    let major = reader.varint()?;
     if !(12..=16).contains(&major) {
         return Err(VerifyError::BlockLink);
     }
-    let minor = reader.varint().map_err(|_| VerifyError::BlockLink)?;
-    if minor > u8::MAX as u64 {
+    let minor = reader.varint()?;
+    if minor > u64::from(u8::MAX) {
         return Err(VerifyError::BlockLink);
     }
-    reader.varint().map_err(|_| VerifyError::BlockLink)?; // timestamp
-    let previous = reader.array().map_err(|_| VerifyError::BlockLink)?;
-    reader.take(4).map_err(|_| VerifyError::BlockLink)?; // little-endian nonce
-    let transaction_root = reader.array().map_err(|_| VerifyError::BlockLink)?;
-    let transaction_count = reader.varint().map_err(|_| VerifyError::BlockLink)?;
+    reader.varint()?; // timestamp
+    let previous = reader.array()?;
+    reader.take(4)?; // little-endian nonce
+    let transaction_root = reader.array()?;
+    let transaction_count = reader.varint()?;
     if transaction_count == 0 {
         return Err(VerifyError::BlockLink);
     }
-    reader.finish().map_err(|_| VerifyError::BlockLink)?;
+    reader.finish()?;
     Ok(HashingBlob {
         previous,
         transaction_root,
@@ -623,25 +493,22 @@ fn hash_to_scalar(bytes: &[u8]) -> Scalar {
     Scalar::from_bytes_mod_order(keccak256(bytes))
 }
 
-fn decode_prime_point(bytes: [u8; 32], allow_identity: bool) -> Result<EdwardsPoint, VerifyError> {
+fn decode_prime_point(bytes: [u8; 32]) -> Result<EdwardsPoint, VerifyError> {
     let point = CompressedEdwardsY(bytes)
         .decompress()
         .ok_or(VerifyError::PaymentProof)?;
-    if point.compress().to_bytes() != bytes
-        || !point.is_torsion_free()
-        || (!allow_identity && point.is_identity())
-    {
+    if point.compress().to_bytes() != bytes || !point.is_torsion_free() {
         return Err(VerifyError::PaymentProof);
     }
     Ok(point)
 }
 
-fn bounded_count(value: u64, maximum: usize, allow_zero: bool) -> Result<usize, ()> {
-    let value = usize::try_from(value).map_err(|_| ())?;
-    if value > maximum || (!allow_zero && value == 0) {
-        return Err(());
+fn decode_nonidentity_prime_point(bytes: [u8; 32]) -> Result<EdwardsPoint, VerifyError> {
+    let point = decode_prime_point(bytes)?;
+    if point.is_identity() {
+        return Err(VerifyError::PaymentProof);
     }
-    Ok(value)
+    Ok(point)
 }
 
 fn write_varint(mut value: u64, output: &mut Vec<u8>) {
@@ -661,47 +528,67 @@ fn write_varint(mut value: u64, output: &mut Vec<u8>) {
 struct Cursor<'a> {
     bytes: &'a [u8],
     position: usize,
+    error: VerifyError,
 }
 
 impl<'a> Cursor<'a> {
-    fn new(bytes: &'a [u8]) -> Self {
-        Self { bytes, position: 0 }
+    fn new(bytes: &'a [u8], error: VerifyError) -> Self {
+        Self {
+            bytes,
+            position: 0,
+            error,
+        }
     }
 
-    fn take(&mut self, length: usize) -> Result<&'a [u8], ()> {
-        let end = self.position.checked_add(length).ok_or(())?;
-        let result = self.bytes.get(self.position..end).ok_or(())?;
+    fn take(&mut self, length: usize) -> Result<&'a [u8], VerifyError> {
+        let end = self.position.checked_add(length).ok_or(self.error)?;
+        let result = self.bytes.get(self.position..end).ok_or(self.error)?;
         self.position = end;
         Ok(result)
     }
 
-    fn byte(&mut self) -> Result<u8, ()> {
+    fn byte(&mut self) -> Result<u8, VerifyError> {
         Ok(self.take(1)?[0])
     }
 
-    fn array<const N: usize>(&mut self) -> Result<[u8; N], ()> {
-        self.take(N)?.try_into().map_err(|_| ())
+    fn array<const N: usize>(&mut self) -> Result<[u8; N], VerifyError> {
+        self.take(N)?.try_into().map_err(|_| self.error)
     }
 
-    fn varint(&mut self) -> Result<u64, ()> {
-        let start = self.position;
+    fn varint(&mut self) -> Result<u64, VerifyError> {
         let mut value = 0u64;
         for index in 0..10 {
             let byte = self.byte()?;
             if index == 9 && byte > 1 {
-                return Err(());
+                return Err(self.error);
             }
-            value |= ((byte & 0x7f) as u64) << (index * 7);
+            value |= u64::from(byte & 0x7f) << (index * 7);
             if byte & 0x80 == 0 {
-                let mut canonical = Vec::with_capacity(10);
-                write_varint(value, &mut canonical);
-                if self.bytes[start..self.position] != canonical {
-                    return Err(());
+                // A multibyte unsigned varint whose final group is zero has
+                // an equivalent shorter encoding.
+                if index != 0 && byte == 0 {
+                    return Err(self.error);
                 }
                 return Ok(value);
             }
         }
-        Err(())
+        Err(self.error)
+    }
+
+    fn count(&mut self, maximum: usize) -> Result<usize, VerifyError> {
+        let value = usize::try_from(self.varint()?).map_err(|_| self.error)?;
+        if value > maximum {
+            return Err(self.error);
+        }
+        Ok(value)
+    }
+
+    fn nonzero_count(&mut self, maximum: usize) -> Result<usize, VerifyError> {
+        let value = self.count(maximum)?;
+        if value == 0 {
+            return Err(self.error);
+        }
+        Ok(value)
     }
 
     fn remaining(&self) -> usize {
@@ -712,11 +599,11 @@ impl<'a> Cursor<'a> {
         self.position == self.bytes.len()
     }
 
-    fn finish(self) -> Result<(), ()> {
+    fn finish(self) -> Result<(), VerifyError> {
         if self.is_finished() {
             Ok(())
         } else {
-            Err(())
+            Err(self.error)
         }
     }
 }
@@ -724,9 +611,14 @@ impl<'a> Cursor<'a> {
 #[cfg(test)]
 mod tests {
     use super::{
-        decode_mainnet_address, keccak256, link_id, parse_hashing_blob, parse_prefix,
-        parse_rct_base, pruned_transaction_id, verify_miner_transaction, Cursor, PrefixKind,
+        decode_mainnet_address, keccak256, link_id, parse_hashing_blob, parse_payment_prefix,
+        parse_rct_base, pruned_transaction_id, verify_miner_transaction, Cursor,
     };
+    use crate::VerifyError;
+
+    fn cursor(bytes: &[u8]) -> Cursor<'_> {
+        Cursor::new(bytes, VerifyError::PaymentTransaction)
+    }
 
     #[test]
     fn pinned_modern_payment_transaction_ids_match_official_fixtures() {
@@ -776,10 +668,8 @@ mod tests {
             let prefix_bytes = hex::decode(prefix_hex).unwrap();
             let base_bytes = hex::decode(base_hex).unwrap();
             let prunable_hash: [u8; 32] = hex::decode(prunable_hex).unwrap().try_into().unwrap();
-            let mut prefix_reader = Cursor::new(&prefix_bytes);
-            let prefix = parse_prefix(&mut prefix_reader, PrefixKind::Payment).unwrap();
-            prefix_reader.finish().unwrap();
-            parse_rct_base(&base_bytes, prefix.input_count, prefix.outputs.len(), 0).unwrap();
+            let prefix = parse_payment_prefix(&prefix_bytes).unwrap();
+            parse_rct_base(&base_bytes, prefix.outputs.len(), 0).unwrap();
             assert_eq!(
                 hex::encode(pruned_transaction_id(
                     &prefix_bytes,
@@ -801,19 +691,19 @@ mod tests {
 
     #[test]
     fn canonical_varints_only() {
-        assert_eq!(Cursor::new(&[0]).varint(), Ok(0));
-        assert_eq!(Cursor::new(&[0x7f]).varint(), Ok(127));
-        assert_eq!(Cursor::new(&[0x80, 0x01]).varint(), Ok(128));
+        assert_eq!(cursor(&[0]).varint(), Ok(0));
+        assert_eq!(cursor(&[0x7f]).varint(), Ok(127));
+        assert_eq!(cursor(&[0x80, 0x01]).varint(), Ok(128));
         assert_eq!(
-            Cursor::new(&[0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01]).varint(),
+            cursor(&[0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01]).varint(),
             Ok(u64::MAX)
         );
-        assert!(Cursor::new(&[0x80, 0x00]).varint().is_err());
-        assert!(Cursor::new(&[0x81, 0x00]).varint().is_err());
-        assert!(Cursor::new(&[0x80]).varint().is_err());
-        assert!(Cursor::new(&[0xff; 10]).varint().is_err());
+        assert!(cursor(&[0x80, 0x00]).varint().is_err());
+        assert!(cursor(&[0x81, 0x00]).varint().is_err());
+        assert!(cursor(&[0x80]).varint().is_err());
+        assert!(cursor(&[0xff; 10]).varint().is_err());
         assert!(
-            Cursor::new(&[0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x02,])
+            cursor(&[0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x02,])
                 .varint()
                 .is_err()
         );

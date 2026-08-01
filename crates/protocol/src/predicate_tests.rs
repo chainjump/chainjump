@@ -768,12 +768,7 @@ fn block_links_accept_identity_and_maximum_chain_only() {
         .witness
         .linked_blocks
         .push(too_many.work_blob.clone());
-    assert_eq!(
-        verify_with_hasher(&too_many.witness.encode().unwrap(), |_, _| panic!(
-            "not called"
-        )),
-        Err(VerifyError::Witness)
-    );
+    assert_eq!(too_many.witness.encode(), Err(VerifyError::Witness));
 }
 
 #[test]
@@ -786,9 +781,7 @@ fn witness_wire_rejects_trailing_oversized_and_malformed_lengths() {
     trailing.push(0);
     assert_eq!(Witness::decode(&trailing), Err(VerifyError::Witness));
     assert_eq!(
-        verify_with_hasher(&vec![0u8; MAX_WITNESS_BYTES + 1], |_, _| panic!(
-            "not called"
-        )),
+        Witness::decode(&vec![0u8; MAX_WITNESS_BYTES + 1]),
         Err(VerifyError::Witness)
     );
 

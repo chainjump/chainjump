@@ -31,12 +31,13 @@ test "$derived_vkey" = "$expected_vkey"
 ```
 
 Execute the complete ELF on the retained predicate fixture. The exact release
-ELF already has a fulfilled parent proof, successful SP1 6.3.1 local
-verification, and successful read-only gateway call recorded under
-`evidence/network-proof/`. Independently repeat the gateway call with
-`public-values.hex`, `proof-evm.hex`, and the reproduced parent vkey. A proof or
-vkey from the standalone RandomX repository cannot satisfy this step. Any ELF
-change creates a new identity and requires a new parent proof.
+ELF must have a fresh fulfilled parent proof, successful SP1 6.3.1 local
+verification, and successful read-only gateway call before deployment. The
+proof retained under `evidence/network-proof/` belongs to a superseded guest
+identity; it checks the gateway integration only and cannot satisfy this step.
+A proof or vkey from that historical identity or from the standalone RandomX
+repository is not reusable. Any ELF change creates a new identity and requires
+a new parent proof.
 
 ## 2. Freeze the Solidity runtime
 

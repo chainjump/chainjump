@@ -7,18 +7,12 @@ import { ISP1Verifier } from "./interfaces/ISP1Verifier.sol";
 /// @notice Escrows native ETH, awards the highest XMR quote, and settles only
 ///         against the immutable SP1 payment/RandomX predicate.
 contract EthXmrIntentSwap {
-    uint256 public constant BPS_DENOMINATOR = 10_000;
+    uint256 private constant _BPS_DENOMINATOR = 10_000;
     uint256 public constant BID_REFUND_GAS = 10_000;
     /// @dev Calibrated for this repository's pinned Solidity 0.8.35 via-IR,
     ///      Prague bytecode. It covers the cold/value/new-account CALL envelope,
     ///      EIP-150, the full child allowance, both writes, event, and guard reset.
     uint256 public constant MIN_GAS_BEFORE_REFUND = 100_000;
-    uint32 public constant MAX_BLOCK_LINKS = 64;
-    uint8 public constant MONERO_MAINNET_STANDARD_PREFIX = 18;
-    uint8 public constant MONERO_MAINNET_SUBADDRESS_PREFIX = 42;
-    uint8 public constant MIN_RANDOMX_MAJOR_VERSION = 12;
-    uint8 public constant MAX_RANDOMX_MAJOR_VERSION = 16;
-
     uint256 private constant _NOT_ENTERED = 1;
     uint256 private constant _ENTERED = 2;
 
@@ -69,8 +63,6 @@ contract EthXmrIntentSwap {
     error ZeroPrincipal();
     error ZeroIntentField();
     error InvalidSettlementWindow();
-    error BondOverflow();
-    error PrincipalAndBondOverflow();
     error TimestampOverflow();
     error SwapNotFound();
     error AuctionClosed();
@@ -138,18 +130,10 @@ contract EthXmrIntentSwap {
                 || settlementWindowSeconds > MAX_SETTLEMENT_WINDOW_SECONDS
         ) revert InvalidSettlementWindow();
 
-        uint256 bond = solverBond(msg.value);
-        if (bond == 0) revert ZeroIntentField();
-        if (msg.value > type(uint256).max - bond) revert PrincipalAndBondOverflow();
-
-        // Timestamp arithmetic and its narrowing are explicit protocol checks.
-        // forge-lint: disable-next-line(block-timestamp)
-        if (block.timestamp > type(uint256).max - AUCTION_SECONDS) revert TimestampOverflow();
+        // Solidity checks both additions; the explicit checks protect the
+        // subsequent narrowing to the protocol's uint64 timestamp fields.
         uint256 auctionEnd = block.timestamp + AUCTION_SECONDS;
         if (auctionEnd > type(uint64).max) revert TimestampOverflow();
-        if (auctionEnd > type(uint256).max - settlementWindowSeconds) {
-            revert TimestampOverflow();
-        }
         uint256 deadline = auctionEnd + settlementWindowSeconds;
         if (deadline > type(uint64).max) revert TimestampOverflow();
 
@@ -246,11 +230,10 @@ contract EthXmrIntentSwap {
     function expire(bytes32 swapId) external nonReentrant {
         LiveSwap storage swap = _getLiveSwap(swapId);
         address user = swap.user;
-        address winner = swap.bestSolver;
         uint256 principal = swap.ethPrincipal;
         uint256 payout;
 
-        if (winner == address(0)) {
+        if (swap.bestSolver == address(0)) {
             // forge-lint: disable-next-line(block-timestamp)
             if (block.timestamp < swap.auctionEndTimestamp) revert AuctionNotEnded();
             payout = principal;
@@ -266,23 +249,13 @@ contract EthXmrIntentSwap {
     }
 
     /// @notice Derive the exact ceil-rounded leader bond for a principal.
-    function solverBond(uint256 ethPrincipal) public view returns (uint256 bond) {
-        uint256 whole = ethPrincipal / BPS_DENOMINATOR;
-        uint256 remainder = ethPrincipal % BPS_DENOMINATOR;
-        uint256 bps = BOND_BPS;
-        if (whole != 0 && bps > type(uint256).max / whole) revert BondOverflow();
-        uint256 wholeProduct = whole * bps;
-        // `remainder < 10_000` and `bps <= uint32.max`, so this product
-        // and its rounding addition cannot overflow.
-        uint256 roundedRemainder = (remainder * bps + BPS_DENOMINATOR - 1) / BPS_DENOMINATOR;
-        if (wholeProduct > type(uint256).max - roundedRemainder) revert BondOverflow();
-        bond = wholeProduct + roundedRemainder;
+    function solverBond(uint256 ethPrincipal) public view returns (uint256) {
+        return (ethPrincipal * BOND_BPS + _BPS_DENOMINATOR - 1) / _BPS_DENOMINATOR;
     }
 
     /// @notice Read one live record; missing and terminal identifiers are identical.
     function getSwap(bytes32 swapId) external view returns (LiveSwap memory) {
-        LiveSwap storage swap = _getLiveSwap(swapId);
-        return swap;
+        return _getLiveSwap(swapId);
     }
 
     function _getLiveSwap(bytes32 swapId) internal view returns (LiveSwap storage swap) {

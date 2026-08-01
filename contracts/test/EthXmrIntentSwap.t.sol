@@ -73,7 +73,6 @@ contract EthXmrIntentSwapTest is Test {
         assertEq(swapContract.MIN_SETTLEMENT_WINDOW_SECONDS(), MIN_WINDOW);
         assertEq(swapContract.MAX_SETTLEMENT_WINDOW_SECONDS(), MAX_WINDOW);
         assertEq(swapContract.BID_REFUND_GAS(), 10_000);
-        assertEq(swapContract.MAX_BLOCK_LINKS(), 64);
 
         vm.expectRevert(EthXmrIntentSwap.InvalidVerifier.selector);
         new EthXmrIntentSwap(address(0x1234), VKEY, 1, 1, 1, 1);
@@ -96,7 +95,7 @@ contract EthXmrIntentSwapTest is Test {
         // and jumping directly to the packed leader update. Any compiler or
         // optimizer drift requires re-disassembly and gas re-derivation.
         bytes memory expected =
-            hex"5a620186a0811061056e57505f80806105179695948194612710f1509091856104a056";
+            hex"5a620186a081106104f157505f808061049a9695948194612710f15090918561042356";
         bytes memory runtime = address(swapContract).code;
         uint256 matches;
         for (uint256 i = 0; i + expected.length <= runtime.length; ++i) {
@@ -215,27 +214,10 @@ contract EthXmrIntentSwapTest is Test {
         swapContract.createIntent{ value: 1 }(recipient, 1, 1, 1, MIN_WINDOW);
     }
 
-    function testBondUsesFullPrecisionCeilingAndCreationChecksCombinedOverflow() public {
+    function testBondUsesCeilingDivision() public view {
         assertEq(swapContract.solverBond(1), 1);
         assertEq(swapContract.solverBond(10_000), 1_500);
         assertEq(swapContract.solverBond(10_001), 1_501);
-        uint256 largePrincipal = type(uint256).max / BOND_BPS;
-        uint256 largeProduct = largePrincipal * BOND_BPS;
-        assertEq(
-            swapContract.solverBond(largePrincipal),
-            largeProduct / 10_000 + (largeProduct % 10_000 == 0 ? 0 : 1)
-        );
-
-        uint256 principal = type(uint256).max;
-        vm.deal(user, principal);
-        vm.prank(user);
-        vm.expectRevert(EthXmrIntentSwap.PrincipalAndBondOverflow.selector);
-        swapContract.createIntent{ value: principal }(recipient, 1, 1, 1, WINDOW);
-
-        EthXmrIntentSwap hugeBps =
-            new EthXmrIntentSwap(address(verifier), VKEY, type(uint32).max, 1, 1, 1);
-        vm.expectRevert(EthXmrIntentSwap.BondOverflow.selector);
-        hugeBps.solverBond(type(uint256).max);
     }
 
     function testFirstBidAndReplacementRefundAtAuctionBoundary() public {
@@ -361,6 +343,13 @@ contract EthXmrIntentSwapTest is Test {
         assertEq(address(swapContract).balance, 0);
         vm.expectRevert(EthXmrIntentSwap.SwapNotFound.selector);
         swapContract.getSwap(swapId);
+    }
+
+    function testSettlementRequiresWinningSolver() public {
+        (bytes32 swapId, EthXmrIntentSwap.LiveSwap memory live) = _create(1 ether);
+        vm.warp(live.auctionEndTimestamp);
+        vm.expectRevert(EthXmrIntentSwap.NoWinningSolver.selector);
+        swapContract.settle(swapId, TXID, PROOF);
     }
 
     function testSettlementTimestampBoundariesHaveNoGapOrOverlap() public {
@@ -735,7 +724,7 @@ contract EthXmrIntentSwapTest is Test {
         swapContract.settle(swapId, TXID, PROOF);
     }
 
-    function testFuzzBondRoundingForSafeDirectProduct(uint128 principal, uint32 bps) public {
+    function testFuzzBondRounding(uint128 principal, uint32 bps) public {
         bps = uint32(bound(bps, 1, type(uint32).max));
         EthXmrIntentSwap target = new EthXmrIntentSwap(address(verifier), VKEY, bps, 1, 1, 1);
         uint256 expected = (uint256(principal) * bps + 9_999) / 10_000;
