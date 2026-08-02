@@ -10,8 +10,9 @@ specification are complete.
 Subject to SP1 soundness and the pinned cryptographic implementations, an
 accepted proof establishes that:
 
-- a canonically parsed version-2, `unlock_time == 0` pruned transaction has one
-  authenticated output for the awarded mainnet standard address or subaddress;
+- a canonically parsed version-2, `unlock_time == 0`, RingCT type-6 pruned
+  transaction has one authenticated output for the awarded mainnet standard
+  address or subaddress;
 - the decoded committed amount is at least the winning quote;
 - the computed payment and miner transaction IDs independently reach the root
   committed by the payment hashing blob;

@@ -22,7 +22,6 @@ struct Config {
     kind: AddressKind,
     selector: KeySelector,
     tagged: bool,
-    rct_type: u8,
     link_count: usize,
     winning_amount: u64,
     payment_amount: u64,
@@ -46,7 +45,6 @@ impl Default for Config {
             kind: AddressKind::Standard,
             selector: KeySelector::Primary,
             tagged: true,
-            rct_type: 6,
             link_count: 0,
             winning_amount: 4_200_000_000,
             payment_amount: 4_200_000_001,
@@ -302,12 +300,11 @@ fn payment_prefix(
 }
 
 fn rct_base(
-    rct_type: u8,
     output_count: usize,
     selected_amount: [u8; 8],
     selected_commitment: [u8; 32],
 ) -> Vec<u8> {
-    let mut base = vec![rct_type, 0];
+    let mut base = vec![6, 0];
     for index in 0..output_count {
         base.extend_from_slice(if index == 1 {
             &selected_amount
@@ -408,12 +405,7 @@ fn fixture(config: Config) -> Fixture {
     if config.trailing_prefix_byte {
         payment_prefix.push(0);
     }
-    let mut rct_base = rct_base(
-        config.rct_type,
-        additional_keys.len(),
-        encrypted_amount,
-        commitment,
-    );
+    let mut rct_base = rct_base(additional_keys.len(), encrypted_amount, commitment);
     if config.trailing_rct_byte {
         rct_base.push(0);
     }
@@ -489,19 +481,16 @@ fn complete_predicate_accepts_all_supported_payment_variants() {
     for kind in [AddressKind::Standard, AddressKind::Subaddress] {
         for selector in [KeySelector::Primary, KeySelector::Additional] {
             for tagged in [false, true] {
-                for rct_type in [5, 6] {
-                    let candidate = fixture(Config {
-                        kind,
-                        selector,
-                        tagged,
-                        rct_type,
-                        ..Config::default()
-                    });
-                    let values = verify_zero(&candidate).unwrap();
-                    assert_eq!(values.statement, candidate.witness.statement);
-                    assert_eq!(values.txid, candidate.txid);
-                    assert_eq!(values.abi_encode().len(), 320);
-                }
+                let candidate = fixture(Config {
+                    kind,
+                    selector,
+                    tagged,
+                    ..Config::default()
+                });
+                let values = verify_zero(&candidate).unwrap();
+                assert_eq!(values.statement, candidate.witness.statement);
+                assert_eq!(values.txid, candidate.txid);
+                assert_eq!(values.abi_encode().len(), 320);
             }
         }
     }
@@ -601,10 +590,8 @@ fn payment_rejects_rct_mutations_and_unsupported_types() {
     changed.witness.rct_base[selected_commitment] ^= 1;
     assert_eq!(verify_zero(&changed), Err(VerifyError::PaymentProof));
 
-    let changed = fixture(Config {
-        rct_type: 4,
-        ..Config::default()
-    });
+    let mut changed = fixture(Config::default());
+    changed.witness.rct_base[0] = 7;
     assert_eq!(verify_zero(&changed), Err(VerifyError::PaymentTransaction));
 }
 

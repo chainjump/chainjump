@@ -4,10 +4,10 @@
   "program": {
     "name": "chainjump-program",
     "elf": "chainjump-program",
-    "elfBytes": 419272,
-    "elfSha256": "bbcf9b0f2147d008e88e674288ac20fd4c3c848b1d4bdd8e2c853f20ba2770f0",
+    "elfBytes": 419264,
+    "elfSha256": "15787975775d27bd36ded39f9339f90a2215c65ea6af07cdfc41c410e6ffcd50",
     "vkeyFile": "chainjump-program.vkey",
-    "vkey": "0x009437db4aaea457ba608d0c804b823f10b4eb20e6ebb0fdedb1d2291548944f",
+    "vkey": "0x002ccc0249942f1ee3b81e94bc651ae1e3635bd751c4cd4063693ba1e2d6913f",
     "publicValuesEncoding": "abi.encode(bytes32,bytes,uint64,uint64,uint128,bytes32)",
     "publicValuesBytes": 320,
     "maximumPrivateHintBytes": 2500000
@@ -22,7 +22,7 @@
   },
   "sourcePins": {
     "protocolVersion": "0.4",
-    "protocolSpecificationSha256": "d3f06caaf503eb0bbdbcfe98705498f1fcb83b681b319d788c189fa71c3f625e",
+    "protocolSpecificationSha256": "e55413a8f0afb244451a0554a79b987c1c83c19f83c9b80f4f00556ccb286172",
     "cargoLockSha256": "a28f5f47522dff5e6cb1ba6898a0954cc6aac04d18302e3d8ac76768b19a34bc",
     "randomxSp1GitRevision": "a7de1d52c5d2c507f7c8bd6cbaa95f3fa52a8b0a",
     "moneroGitRevision": "25baaafad81a6e202a0cb5ee6df0b2c9b8a6ec64"
@@ -37,7 +37,7 @@
     "ethereumMainnetSp1Groth16Gateway": "0x397A5f7f3dBd538f23DE225B51f532c34448dA9B"
   },
   "localExecution": {
-    "cycles": 6457879449,
+    "cycles": 6457879448,
     "privateInputBytes": 1023,
     "privateInputSha256": "772a222e6da47d71be3e381025e5824b863b2add4598b4221647fc90c8a36b91",
     "publicValuesBytes": 320,

@@ -17,18 +17,18 @@ independent security audit.
   pseudo-random `(hash, difficulty)` pairs. The limb implementation is retained
   only as this independent test oracle.
 - Docker SP1 build: one final-source build completed successfully.
-- ELF: 419,272 bytes; SHA-256
-  `bbcf9b0f2147d008e88e674288ac20fd4c3c848b1d4bdd8e2c853f20ba2770f0`.
+- ELF: 419,264 bytes; SHA-256
+  `15787975775d27bd36ded39f9339f90a2215c65ea6af07cdfc41c410e6ffcd50`.
 - Derived parent vkey:
-  `0x009437db4aaea457ba608d0c804b823f10b4eb20e6ebb0fdedb1d2291548944f`.
+  `0x002ccc0249942f1ee3b81e94bc651ae1e3635bd751c4cd4063693ba1e2d6913f`.
 
 The complete retained ELF was executed with the deterministic difficulty-one
 predicate fixture printed by `print_sp1_execution_fixture`. That execution ran
 one complete RandomX call and halted successfully. The emitted 320-byte journal
 exactly matched the native predicate result and the Solidity ABI fixture. The
 guest consumed its only input with one direct `read_vec` call and consumed
-6,457,879,449 cycles. Compared with the limb-based release at commit `1ab94b5`,
-the ELF is 53,936 bytes larger and this fixture consumes 2,268 fewer cycles.
+6,457,879,448 cycles. Compared with the limb-based release at commit `1ab94b5`,
+the ELF is 53,928 bytes larger and this fixture consumes 2,269 fewer cycles.
 
 - Private fixture: 1,023 bytes; SHA-256
   `772a222e6da47d71be3e381025e5824b863b2add4598b4221647fc90c8a36b91`.

@@ -14,7 +14,6 @@ const MAX_RING_MEMBERS: usize = 16_384;
 const MAX_EXTRA_BYTES: usize = 65_536;
 const MAINNET_STANDARD_PREFIX: u8 = 18;
 const MAINNET_SUBADDRESS_PREFIX: u8 = 42;
-const RCT_TYPE_CLSAG: u64 = 5;
 const RCT_TYPE_BULLETPROOF_PLUS: u64 = 6;
 const H_BYTES: [u8; 32] = [
     0x8b, 0x65, 0x59, 0x70, 0x15, 0x37, 0x99, 0xaf, 0x2a, 0xea, 0xdc, 0x9f, 0xf1, 0xad, 0xd0, 0xea,
@@ -288,7 +287,7 @@ fn parse_rct_base(
 ) -> Result<SelectedRct, VerifyError> {
     let mut reader = Cursor::new(blob, VerifyError::PaymentTransaction);
     let rct_type = reader.varint()?;
-    if rct_type != RCT_TYPE_CLSAG && rct_type != RCT_TYPE_BULLETPROOF_PLUS {
+    if rct_type != RCT_TYPE_BULLETPROOF_PLUS {
         return Err(VerifyError::PaymentTransaction);
     }
     // Transaction fee.
@@ -619,8 +618,8 @@ impl<'a> Cursor<'a> {
 #[cfg(test)]
 mod tests {
     use super::{
-        decode_mainnet_address, keccak256, link_id, parse_hashing_blob, parse_payment_prefix,
-        parse_rct_base, pruned_transaction_id, verify_miner_transaction, Cursor,
+        decode_mainnet_address, keccak256, link_id, parse_hashing_blob, pruned_transaction_id,
+        verify_miner_transaction, Cursor,
     };
     use crate::VerifyError;
 
@@ -629,64 +628,33 @@ mod tests {
     }
 
     #[test]
-    fn pinned_modern_payment_transaction_ids_match_official_fixtures() {
-        // Extracted from the corresponding full transactions at pinned Monero
-        // commit 25baaafa. Both expected IDs are recorded by upstream; this
-        // covers the exact v2 prefix/base/prunable split for RingCT types 5/6.
-        let fixtures = [
-            (
-                concat!(
-                    "02000202000ba0f082059ba2830590e71dd2ed01e2c304a98112bb0fd3a901c621c018",
-                    "fa02c7f3b79d28651f605f231eacd8b657af6644ed2d376a7e3961b79a190d0e8372",
-                    "02000be9dbae0a84c6019cd006a4d605e262a7129722db02e506a235ba043d3e7cda5",
-                    "b8e234c3ac93ffca8c60ace9e883bc3dcd7971192ecd9bbf776952e020002d82b1333",
-                    "8cc2ec91bed8c305eda707eb8ca5912b5a1af3cf1bac5c7701cde40300028a689958",
-                    "f12445eaefc79621145a147c76fa583cde29226066eeca00655354d92c01b75a5789",
-                    "81187eb7e88f2bc89816f5900f791b9230f4ee17a248d977b22264a40209017a48c3",
-                    "5f21bc3f46"
-                ),
-                concat!(
-                    "05a0bf91d5010f435c7128f71c10c257ceb7dd9cb67d425a0ba7acdb49218789e1cf",
-                    "68dd65d106ffac78ae558294ac630d0e0275d84c60c715ee2a8b151eb2c2a32aedbd",
-                    "9dc77d3e304b5e68c230545dfcfeb22c3ca3"
-                ),
-                "0f8ffda0579ae73b5c9402284f995f2b59edd0df2369357b9cbe6a711713e759",
-                "200c32150598edfea93b69e10b96eb873717bc10500c4c65e4b5cc8818b66d34",
-            ),
-            (
-                concat!(
-                    "02000102001096a48a1ab1b9bd01d0ddae029feb1b91de319cb11dddd21be6ea28f2b",
-                    "107d661a0ab05abd104e294019653f709f48602af1f15c6fab3da19b3ef6ab0ceffe",
-                    "7cd19b19cd741eb0d4a1b695b37d9fb6ac2020003700516ab3178942b319e2e4e798",
-                    "5b3296b9393619905e37d616a819cca01e8b55200038d5b9072da48cbd466bd3519f",
-                    "e92f92176f994dea73ac03762056ccae07806a5082c01ad7b21bd76c072b4d7af9a",
-                    "e8425374f19ef9bf28f800faf36e5e3c3a587a73420209019946ee952c1eb4ba"
-                ),
-                concat!(
-                    "0680b6b4f716920c12f293482b23ee59fdd89b1a75670149d07055f4f8fcdde1c12",
-                    "896f8c0ee25c12fe389c3d4a4f40c6837163818c249b58fa1fc3331a732e502e043",
-                    "e75a4106472192afcb4a6b7544dcc70e914182"
-                ),
-                "824cebe4ce6fb25648d92821c101eea74d81dc825a0d187d883698b712028b3f",
-                "e89415b95564aa7e3587c91422756ba5303e727996e19c677630309a0d52a7ca",
-            ),
-        ];
-
-        for (prefix_hex, base_hex, prunable_hex, expected_hex) in fixtures {
-            let prefix_bytes = hex::decode(prefix_hex).unwrap();
-            let base_bytes = hex::decode(base_hex).unwrap();
-            let prunable_hash: [u8; 32] = hex::decode(prunable_hex).unwrap().try_into().unwrap();
-            let prefix = parse_payment_prefix(&prefix_bytes).unwrap();
-            parse_rct_base(&base_bytes, prefix.outputs.len(), 0).unwrap();
-            assert_eq!(
-                hex::encode(pruned_transaction_id(
-                    &prefix_bytes,
-                    &base_bytes,
-                    prunable_hash
-                )),
-                expected_hex
-            );
-        }
+    fn pinned_current_pruned_transaction_id_matches_official_fixture() {
+        // Extracted from the corresponding full type-6 transaction at pinned
+        // Monero commit 25baaafa. The expected ID is recorded by upstream.
+        let prefix = hex::decode(concat!(
+            "02000102001096a48a1ab1b9bd01d0ddae029feb1b91de319cb11dddd21be6ea28f2b",
+            "107d661a0ab05abd104e294019653f709f48602af1f15c6fab3da19b3ef6ab0ceffe",
+            "7cd19b19cd741eb0d4a1b695b37d9fb6ac2020003700516ab3178942b319e2e4e798",
+            "5b3296b9393619905e37d616a819cca01e8b55200038d5b9072da48cbd466bd3519f",
+            "e92f92176f994dea73ac03762056ccae07806a5082c01ad7b21bd76c072b4d7af9a",
+            "e8425374f19ef9bf28f800faf36e5e3c3a587a73420209019946ee952c1eb4ba"
+        ))
+        .unwrap();
+        let base = hex::decode(concat!(
+            "0680b6b4f716920c12f293482b23ee59fdd89b1a75670149d07055f4f8fcdde1c12",
+            "896f8c0ee25c12fe389c3d4a4f40c6837163818c249b58fa1fc3331a732e502e043",
+            "e75a4106472192afcb4a6b7544dcc70e914182"
+        ))
+        .unwrap();
+        let prunable_hash =
+            hex::decode("824cebe4ce6fb25648d92821c101eea74d81dc825a0d187d883698b712028b3f")
+                .unwrap()
+                .try_into()
+                .unwrap();
+        assert_eq!(
+            hex::encode(pruned_transaction_id(&prefix, &base, prunable_hash)),
+            "e89415b95564aa7e3587c91422756ba5303e727996e19c677630309a0d52a7ca"
+        );
     }
 
     #[test]

@@ -405,7 +405,7 @@ The witness does not include the transaction secret key. The solver generates th
 
 ### 6.1 Payment and amount
 
-The guest parses the pinned modern transaction representation canonically, requires the payment transaction to have `version == 2` and `unlock_time == 0`, and computes the exact `txid`. Both fields are part of the authenticated transaction prefix. The supplied prunable hash is included exactly where Monero's pruned transaction-ID algorithm commits it; validity of the omitted prunable cryptography is outside the statement.
+The guest parses the pinned current transaction representation canonically, requires the payment transaction to have `version == 2`, `unlock_time == 0`, and RingCT type 6 (`RCTTypeBulletproofPlus`), and computes the exact `txid`. All other RingCT types are rejected because they cannot appear in a new transaction under the current Monero network rules. The version and unlock time are part of the authenticated transaction prefix, while the RingCT type is part of the authenticated base. The supplied prunable hash is included exactly where Monero's pruned transaction-ID algorithm commits it; validity of the omitted prunable cryptography is outside the statement.
 
 The transaction prefix and RingCT base contain every transaction output, including unrelated change. The witness selects exactly one recipient `output_index`, which must be in range.
 
