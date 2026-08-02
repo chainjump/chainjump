@@ -21,7 +21,6 @@ const BASE58_ALPHABET: &[u8; 58] = b"123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghij
 struct Config {
     kind: AddressKind,
     selector: KeySelector,
-    tagged: bool,
     link_count: usize,
     winning_amount: u64,
     payment_amount: u64,
@@ -44,7 +43,6 @@ impl Default for Config {
         Self {
             kind: AddressKind::Standard,
             selector: KeySelector::Primary,
-            tagged: true,
             link_count: 0,
             winning_amount: 4_200_000_000,
             payment_amount: 4_200_000_001,
@@ -255,18 +253,18 @@ fn payment_prefix(
     prefix.extend_from_slice(&varint(1));
     prefix.push(0x02);
     prefix.extend_from_slice(&varint(0));
-    prefix.extend_from_slice(&varint(1));
-    prefix.extend_from_slice(&varint(7));
+    prefix.extend_from_slice(&varint(16));
+    for offset in 1..=16 {
+        prefix.extend_from_slice(&varint(offset));
+    }
     prefix.extend_from_slice(&[0x55; 32]);
     prefix.extend_from_slice(&varint(output_count as u64));
     for index in 0..output_count {
         prefix.extend_from_slice(&varint(0));
         if index == 1 {
-            prefix.push(if config.tagged { 0x03 } else { 0x02 });
+            prefix.push(0x03);
             prefix.extend_from_slice(&output_key);
-            if config.tagged {
-                prefix.push(view_tag);
-            }
+            prefix.push(view_tag);
         } else {
             prefix.push(0x03);
             prefix.extend_from_slice(&point(scalar(150 + index as u64)).compress().to_bytes());
@@ -480,18 +478,15 @@ fn verify_zero(fixture: &Fixture) -> Result<PublicValues, VerifyError> {
 fn complete_predicate_accepts_all_supported_payment_variants() {
     for kind in [AddressKind::Standard, AddressKind::Subaddress] {
         for selector in [KeySelector::Primary, KeySelector::Additional] {
-            for tagged in [false, true] {
-                let candidate = fixture(Config {
-                    kind,
-                    selector,
-                    tagged,
-                    ..Config::default()
-                });
-                let values = verify_zero(&candidate).unwrap();
-                assert_eq!(values.statement, candidate.witness.statement);
-                assert_eq!(values.txid, candidate.txid);
-                assert_eq!(values.abi_encode().len(), 320);
-            }
+            let candidate = fixture(Config {
+                kind,
+                selector,
+                ..Config::default()
+            });
+            let values = verify_zero(&candidate).unwrap();
+            assert_eq!(values.statement, candidate.witness.statement);
+            assert_eq!(values.txid, candidate.txid);
+            assert_eq!(values.abi_encode().len(), 320);
         }
     }
 }
@@ -743,11 +738,9 @@ fn block_links_reject_broken_links_and_unsupported_versions() {
     changed.witness.linked_blocks[1][10] ^= 1;
     assert_eq!(verify_zero(&changed), Err(VerifyError::BlockLink));
 
-    for major in [11, 17] {
-        let mut changed = fixture(Config::default());
-        changed.witness.linked_blocks[0][0] = major;
-        assert_eq!(verify_zero(&changed), Err(VerifyError::BlockLink));
-    }
+    let mut changed = fixture(Config::default());
+    changed.witness.linked_blocks[0][0] = 17;
+    assert_eq!(verify_zero(&changed), Err(VerifyError::BlockLink));
 }
 
 #[test]

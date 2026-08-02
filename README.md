@@ -14,7 +14,7 @@ and privacy disclosures before real funds are used.
 
 - `crates/protocol`: bounded witness decoding, canonical Monero parsing,
   outgoing-payment proof verification, pruned transaction IDs, transaction-tree
-  inclusion, modern hashing-blob links, and exact non-truncating difficulty.
+  inclusion, version-16 hashing-blob links, and exact non-truncating difficulty.
 - `program`: one SP1 v6.3.1 guest that runs the complete predicate and commits
   exactly the 320-byte Solidity ABI journal.
 - `contracts/src`: the four-transition bonded auction and settlement contract.
@@ -110,10 +110,10 @@ The current release identity is:
 
 | Item | Value |
 | --- | --- |
-| ELF size | 419,264 bytes |
-| ELF SHA-256 | `15787975775d27bd36ded39f9339f90a2215c65ea6af07cdfc41c410e6ffcd50` |
-| Parent vkey | `0x002ccc0249942f1ee3b81e94bc651ae1e3635bd751c4cd4063693ba1e2d6913f` |
-| Local execution | 6,457,879,448 cycles; exact 320-byte journal matched |
+| ELF size | 418,976 bytes |
+| ELF SHA-256 | `83454156e181d5d7d220657a25208b1dbba8cdb82d272dbc2921aab5592cc164` |
+| Parent vkey | `0x00185582261b3ea230df6abf45ea8465a99af45f6b20be2b8a6e93409f56df66` |
+| Local execution | 6,467,336,763 cycles; exact 320-byte journal matched |
 
 `artifacts/MANIFEST.json` binds those values to the source, toolchain, RandomX,
 Monero, Solidity, and verifier pins used for this build.

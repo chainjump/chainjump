@@ -39,9 +39,10 @@ represents at most 64 commitment links. `linked_blocks[0]` is the payment block
 and the final element is the RandomX work block.
 
 The `payment_prefix`, `rct_base`, miner transaction, and hashing blobs are raw
-canonical Monero serialization—not hex strings. The `rct_base` must have current
-RingCT type 6 (`RCTTypeBulletproofPlus`); every other type is rejected. The proof
-tuple is decoded binary `OutProofV2` data, not Monero's textual Base58 envelope.
+canonical Monero serialization—not hex strings. The payment must have current
+RingCT type 6 (`RCTTypeBulletproofPlus`), tagged-key outputs, and exactly 16 ring
+members per input. Every hashing blob must have major version 16. The proof tuple
+is decoded binary `OutProofV2` data, not Monero's textual Base58 envelope.
 
 `Witness::encode` and `Witness::decode` in `chainjump-protocol` are the canonical
 implementation of this outer framing.

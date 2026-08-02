@@ -13,7 +13,7 @@ In the intended honest flow, the winning solver sends an ordinary Monero transac
 
 1. The payment transaction is canonical version 2 with `unlock_time == 0`, and Monero outgoing-payment-proof equations authenticate one output to the awarded recipient whose amount is at least the winning quote.
 2. The resulting transaction ID is included in a Monero-format `payment_block` at or above the intent's minimum payment-block height.
-3. Pinned modern hashing-blob commitment links commit `payment_block` into `work_block`, the block whose RandomX output is checked.
+3. Pinned version-16 hashing-blob commitment links commit `payment_block` into `work_block`, the block whose RandomX output is checked.
 4. Complete RandomX evaluation of `work_block` under one consistently used, otherwise unconstrained key satisfies the user's required difficulty.
 
 The solver submits only the proof and its proof-bound transaction ID to EVM. A valid proof accepted before `deadline_timestamp` and a successful ETH payout atomically settle the swap and send the escrowed ETH and bond directly to the winner. Once the deadline timestamp is reached, successful expiration atomically sends both amounts directly to the user. A rejected terminal transfer reverts its entire transition and remains retryable. No withdrawal step exists.
@@ -67,7 +67,7 @@ One deployment fixes:
 - the SP1 verification key and guest program;
 - the EVM chain and settlement contract;
 - the Monero network and supported address/transaction/block formats;
-- the accepted RandomX-era major-version set;
+- Monero block major version 16;
 - `BOND_BPS`;
 - `AUCTION_SECONDS`;
 - `MIN_SETTLEMENT_WINDOW_SECONDS`;
@@ -405,7 +405,7 @@ The witness does not include the transaction secret key. The solver generates th
 
 ### 6.1 Payment and amount
 
-The guest parses the pinned current transaction representation canonically, requires the payment transaction to have `version == 2`, `unlock_time == 0`, and RingCT type 6 (`RCTTypeBulletproofPlus`), and computes the exact `txid`. All other RingCT types are rejected because they cannot appear in a new transaction under the current Monero network rules. The version and unlock time are part of the authenticated transaction prefix, while the RingCT type is part of the authenticated base. The supplied prunable hash is included exactly where Monero's pruned transaction-ID algorithm commits it; validity of the omitted prunable cryptography is outside the statement.
+The guest parses the pinned current transaction representation canonically, requires the payment transaction to have `version == 2`, `unlock_time == 0`, RingCT type 6 (`RCTTypeBulletproofPlus`), tagged-key outputs, and exactly 16 ring members per input, and computes the exact `txid`. The version, unlock time, output tags, and ring-member counts are part of the authenticated transaction prefix, while the RingCT type is part of the authenticated base. The supplied prunable hash is included exactly where Monero's pruned transaction-ID algorithm commits it; validity of the omitted prunable cryptography is outside the statement.
 
 The transaction prefix and RingCT base contain every transaction output, including unrelated change. The witness selects exactly one recipient `output_index`, which must be in range.
 
@@ -414,7 +414,7 @@ For that output, the guest must:
 1. authenticate under `PAYMENT_PROOF_MESSAGE` the exact primary transaction public key or the additional transaction public key selected for `output_index`, rejecting an absent or out-of-range association;
 2. apply Monero's exact primary/additional-key and standard-address/subaddress derivation rule for `output_index`;
 3. derive the expected one-time output key and require equality with the selected output in the transaction prefix;
-4. for a tagged-key output, derive and verify its view tag;
+4. derive and verify its required view tag;
 5. decode canonical mask and amount scalars from the authenticated derivation;
 6. reproduce the selected output's exact RingCT commitment;
 7. require its decoded amount to be at least `winning_xmr_amount`.
@@ -461,7 +461,7 @@ payment_root == payment_tree_root
 
 The two calls deliberately verify complete paths independently instead of merging them at their lowest common ancestor. This may repeat a logarithmic number of `cn_fast_hash` operations and sibling hashes, but the cost is negligible beside the unconditional RandomX evaluation and leaves one reusable inclusion-verifier routine to implement and audit.
 
-The miner transaction must contain exactly one `txin_gen`. The guest extracts `payment_block_height` and requires:
+The miner transaction must use version 2, tagged-key outputs, exactly one `txin_gen`, and a null RingCT signature. The guest extracts `payment_block_height` and requires:
 
 ```text
 payment_block_height >= min_payment_height
@@ -471,9 +471,9 @@ No other miner-transaction rule and no other transaction in `payment_block` is c
 
 ### 6.3 Block links
 
-The guest canonically parses every supplied hashing blob and restricts every major version to the pinned RandomX-era set. Intermediate heights are not authenticated, so their links use the explicit modern hashing-blob commitment function below.
+The guest canonically parses every supplied hashing blob and requires major version 16. Intermediate heights are not authenticated, so their links use the explicit version-16 hashing-blob commitment function below.
 
-For the pinned modern block format:
+For the pinned version-16 block format:
 
 ```text
 serialized_header(block) =
@@ -696,10 +696,10 @@ Before deployment, differential tests against the pinned Monero and official Ran
 - canonical and rejected varints and transaction encodings;
 - pruned version-2 transaction-ID calculation, raw-byte `txid` ordering, acceptance of canonical `unlock_time == 0`, and rejection of every nonzero height- or timestamp-form `unlock_time`;
 - standard-address and subaddress outgoing proofs, primary/additional transaction public keys, and every supported payment-proof tuple equation;
-- one in-range claimed recipient output, tagged-output view tags, RingCT amount/mask decoding, and commitment reproduction;
+- one in-range claimed recipient output, required tagged-output view tags, exact 16-member input rings, RingCT amount/mask decoding, and commitment reproduction;
 - Monero tree hashes and independent single-leaf inclusion proofs at boundary tree sizes, including miner leaf zero, ordinary payment leaves, malformed or trailing paths, out-of-range indices, unequal computed roots, and root or transaction-count mismatches against `hashing_blob(payment_block)`;
 - miner-transaction ID, `txin_gen` height extraction, and `min_payment_height` boundaries;
-- modern hashing blobs, the `link_id` string-length prefix, `payment_block = work_block`, and maximum link count;
+- version-16 hashing blobs, rejection of every other major version, the `link_id` string-length prefix, `payment_block = work_block`, and maximum link count;
 - complete cache and dataset-item derivation;
 - every RandomX instruction, address mode, branch, AES operation, and all four `CFROUND` modes;
 - little-endian non-truncating difficulty multiplication;

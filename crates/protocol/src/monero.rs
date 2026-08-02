@@ -10,7 +10,6 @@ use crate::{KeySelector, OutProofV2, VerifyError, Witness};
 
 const MAX_INPUTS: usize = 16_384;
 const MAX_OUTPUTS: usize = 16_384;
-const MAX_RING_MEMBERS: usize = 16_384;
 const MAX_EXTRA_BYTES: usize = 65_536;
 const MAINNET_STANDARD_PREFIX: u8 = 18;
 const MAINNET_SUBADDRESS_PREFIX: u8 = 42;
@@ -121,7 +120,7 @@ fn decode_base58_block(encoded: &[u8], output: &mut [u8]) -> Result<(), VerifyEr
 struct Output {
     amount: u64,
     key: [u8; 32],
-    view_tag: Option<u8>,
+    view_tag: u8,
 }
 
 struct PaymentPrefix {
@@ -194,10 +193,8 @@ pub(crate) fn verify_payment(
     if selected_output.amount != 0 || expected_output.compress().to_bytes() != selected_output.key {
         return Err(VerifyError::PaymentProof);
     }
-    if let Some(actual_tag) = selected_output.view_tag {
-        if domain_hash(b"view_tag", &derivation_input)[0] != actual_tag {
-            return Err(VerifyError::PaymentProof);
-        }
+    if domain_hash(b"view_tag", &derivation_input)[0] != selected_output.view_tag {
+        return Err(VerifyError::PaymentProof);
     }
 
     let shared_scalar_bytes = shared_scalar.to_bytes();
@@ -330,8 +327,10 @@ fn parse_payment_prefix(blob: &[u8]) -> Result<PaymentPrefix, VerifyError> {
             return Err(error);
         }
         reader.varint()?; // clear amount
-        let offsets = reader.nonzero_count(MAX_RING_MEMBERS)?;
-        for _ in 0..offsets {
+        if reader.varint()? != 16 {
+            return Err(error);
+        }
+        for _ in 0..16 {
             reader.varint()?;
         }
         reader.take(32)?; // key image
@@ -350,17 +349,13 @@ fn parse_payment_prefix(blob: &[u8]) -> Result<PaymentPrefix, VerifyError> {
 
 fn parse_output(reader: &mut Cursor<'_>) -> Result<Output, VerifyError> {
     let amount = reader.varint()?;
-    let target = reader.byte()?;
-    let key = reader.array()?;
-    let view_tag = match target {
-        0x02 => None,
-        0x03 => Some(reader.byte()?),
-        _ => return Err(reader.error),
-    };
+    if reader.byte()? != 0x03 {
+        return Err(reader.error);
+    }
     Ok(Output {
         amount,
-        key,
-        view_tag,
+        key: reader.array()?,
+        view_tag: reader.byte()?,
     })
 }
 
@@ -461,8 +456,7 @@ pub(crate) fn verify_miner_transaction(blob: &[u8]) -> Result<([u8; 32], u64), V
 
 pub(crate) fn parse_hashing_blob(blob: &[u8]) -> Result<HashingBlob, VerifyError> {
     let mut reader = Cursor::new(blob, VerifyError::BlockLink);
-    let major = reader.varint()?;
-    if !(12..=16).contains(&major) {
+    if reader.varint()? != 16 {
         return Err(VerifyError::BlockLink);
     }
     let minor = reader.varint()?;

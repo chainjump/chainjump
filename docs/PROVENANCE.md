@@ -8,7 +8,7 @@ artifact manifest.
 
 - Specification: [`SPECIFICATION.md`](../SPECIFICATION.md), version 0.4
 - Repository location: `SPECIFICATION.md`
-- SHA-256: `e55413a8f0afb244451a0554a79b987c1c83c19f83c9b80f4f00556ccb286172`
+- SHA-256: `e029d69f405f906aa017687f2b4834919d8bbb9c6cc357320424b25872145e9d`
 
 ## Guest inputs
 
@@ -66,7 +66,7 @@ Monero commit:
 ```
 
 Tests include a canonical transaction ID for the supported RingCT type, an
-official v2 miner transaction, official tree-hash vectors, and a real modern
+official v2 miner transaction, official tree-hash vectors, and a real version-16
 mainnet hashing blob. Unsupported versions and encodings fail closed.
 
 ## Solidity inputs

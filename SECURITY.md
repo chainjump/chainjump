@@ -11,14 +11,14 @@ Subject to SP1 soundness and the pinned cryptographic implementations, an
 accepted proof establishes that:
 
 - a canonically parsed version-2, `unlock_time == 0`, RingCT type-6 pruned
-  transaction has one authenticated output for the awarded mainnet standard
-  address or subaddress;
+  transaction with tagged outputs and 16-member input rings has one
+  authenticated output for the awarded mainnet standard address or subaddress;
 - the decoded committed amount is at least the winning quote;
 - the computed payment and miner transaction IDs independently reach the root
   committed by the payment hashing blob;
 - the miner input height meets the signed minimum height;
-- zero to 64 modern hashing-blob links connect the payment blob to the selected
-  work blob; and
+- zero to 64 version-16 hashing-blob links connect the payment blob to the
+  selected work blob; and
 - complete `RandomX(randomx_key, work_blob)` under one otherwise unconstrained
   private key meets the requested little-endian difficulty.
 
