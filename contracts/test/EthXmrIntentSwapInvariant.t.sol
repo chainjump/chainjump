@@ -39,13 +39,9 @@ contract SwapHandler is Test {
         uint256 principal = bound(principalSeed, 1, 10 ether);
         uint32 window = uint32(bound(windowSeed, 120, 3_600));
         vm.prank(actor);
-        try target.createIntent{ value: principal }(
-            RECIPIENT, 1_000, 4_000_000, 100, window
-        ) returns (
-            bytes32 swapId
-        ) {
-            _ids.push(swapId);
-        } catch { }
+        bytes32 swapId =
+            target.createIntent{ value: principal }(RECIPIENT, 1_000, 4_000_000, 100, window);
+        _ids.push(swapId);
     }
 
     function bid(uint256 idSeed, uint256 actorSeed, uint256 incrementSeed) external {
@@ -53,12 +49,14 @@ contract SwapHandler is Test {
         bytes32 swapId = _ids[idSeed % _ids.length];
         try target.getSwap(swapId) returns (EthXmrIntentSwap.LiveSwap memory live) {
             if (live.bestXmrAmount == type(uint64).max) return;
+            // forge-lint: disable-next-line(block-timestamp)
+            if (block.timestamp >= live.auctionEndTimestamp) return;
             uint64 room = type(uint64).max - live.bestXmrAmount;
             uint64 increment = uint64(bound(incrementSeed, 1, room > 10_000 ? 10_000 : room));
             uint64 quote = live.bestXmrAmount + increment;
             uint256 bond = target.solverBond(live.ethPrincipal);
             vm.prank(_actor(actorSeed));
-            try target.placeBid{ value: bond }(swapId, quote) { } catch { }
+            target.placeBid{ value: bond }(swapId, quote);
         } catch { }
     }
 
@@ -86,15 +84,25 @@ contract SwapHandler is Test {
                 PROOF
             );
             vm.prank(_actor(relayerSeed));
-            try target.settle(swapId, txid, PROOF) { } catch { }
+            target.settle(swapId, txid, PROOF);
         } catch { }
     }
 
     function expire(uint256 idSeed, uint256 callerSeed) external {
         if (_ids.length == 0) return;
         bytes32 swapId = _ids[idSeed % _ids.length];
-        vm.prank(_actor(callerSeed));
-        try target.expire(swapId) { } catch { }
+        try target.getSwap(swapId) returns (EthXmrIntentSwap.LiveSwap memory live) {
+            if (live.bestSolver == address(0)) {
+                // forge-lint: disable-next-line(block-timestamp)
+                if (block.timestamp < live.auctionEndTimestamp) return;
+            } else {
+                // forge-lint: disable-next-line(block-timestamp)
+                if (block.timestamp < live.deadlineTimestamp) return;
+            }
+
+            vm.prank(_actor(callerSeed));
+            target.expire(swapId);
+        } catch { }
     }
 
     function moveTimestamp(uint256 deltaSeed) external {

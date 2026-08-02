@@ -130,29 +130,30 @@ contract EthXmrIntentSwap {
                 || settlementWindowSeconds > MAX_SETTLEMENT_WINDOW_SECONDS
         ) revert InvalidSettlementWindow();
 
-        // Solidity checks both additions; the explicit checks protect the
-        // subsequent narrowing to the protocol's uint64 timestamp fields.
+        // The deadline is later than the auction end, so bounding it also
+        // proves that both timestamps can be narrowed to uint64.
         uint256 auctionEnd = block.timestamp + AUCTION_SECONDS;
-        if (auctionEnd > type(uint64).max) revert TimestampOverflow();
         uint256 deadline = auctionEnd + settlementWindowSeconds;
         if (deadline > type(uint64).max) revert TimestampOverflow();
+        // forge-lint: disable-next-line(unsafe-typecast)
+        uint64 auctionEndTimestamp = uint64(auctionEnd);
+        // forge-lint: disable-next-line(unsafe-typecast)
+        uint64 deadlineTimestamp = uint64(deadline);
 
-        uint256 counter = intentCounter + 1;
-        intentCounter = counter;
+        uint256 counter = ++intentCounter;
         swapId = keccak256(abi.encode(block.chainid, address(this), counter));
 
-        LiveSwap storage swap = _liveSwaps[swapId];
-        swap.user = msg.sender;
-        swap.recipientAddress = recipientAddress;
-        swap.ethPrincipal = msg.value;
-        swap.bestXmrAmount = minXmrAmount - 1;
-        swap.minPaymentHeight = minPaymentHeight;
-        swap.randomxDifficulty = randomxDifficulty;
-        // Both values were bounded by uint64.max immediately above.
-        // forge-lint: disable-next-line(unsafe-typecast)
-        swap.auctionEndTimestamp = uint64(auctionEnd);
-        // forge-lint: disable-next-line(unsafe-typecast)
-        swap.deadlineTimestamp = uint64(deadline);
+        _liveSwaps[swapId] = LiveSwap({
+            user: msg.sender,
+            recipientAddress: recipientAddress,
+            ethPrincipal: msg.value,
+            bestSolver: address(0),
+            bestXmrAmount: minXmrAmount - 1,
+            minPaymentHeight: minPaymentHeight,
+            randomxDifficulty: randomxDifficulty,
+            auctionEndTimestamp: auctionEndTimestamp,
+            deadlineTimestamp: deadlineTimestamp
+        });
 
         emit IntentCreated(
             swapId,
@@ -162,8 +163,8 @@ contract EthXmrIntentSwap {
             minXmrAmount,
             minPaymentHeight,
             randomxDifficulty,
-            swap.auctionEndTimestamp,
-            swap.deadlineTimestamp
+            auctionEndTimestamp,
+            deadlineTimestamp
         );
     }
 
@@ -231,21 +232,19 @@ contract EthXmrIntentSwap {
         LiveSwap storage swap = _getLiveSwap(swapId);
         address user = swap.user;
         uint256 principal = swap.ethPrincipal;
-        uint256 payout;
 
         if (swap.bestSolver == address(0)) {
             // forge-lint: disable-next-line(block-timestamp)
             if (block.timestamp < swap.auctionEndTimestamp) revert AuctionNotEnded();
-            payout = principal;
         } else {
             // forge-lint: disable-next-line(block-timestamp)
             if (block.timestamp < swap.deadlineTimestamp) revert SettlementDeadlineNotReached();
-            payout = principal + solverBond(principal);
+            principal += solverBond(principal);
         }
 
         delete _liveSwaps[swapId];
         emit SwapExpired(swapId);
-        _sendEthExact(user, payout);
+        _sendEthExact(user, principal);
     }
 
     /// @notice Derive the exact ceil-rounded leader bond for a principal.
@@ -264,9 +263,8 @@ contract EthXmrIntentSwap {
     }
 
     function _verifyProof(bytes memory publicValues, bytes calldata proof) internal view {
-        bytes memory callData = abi.encodeWithSelector(
-            ISP1Verifier.verifyProof.selector, PROGRAM_VKEY, publicValues, proof
-        );
+        bytes memory callData =
+            abi.encodeCall(ISP1Verifier.verifyProof, (PROGRAM_VKEY, publicValues, proof));
         address verifier = SP1_VERIFIER;
         bool success;
         assembly ("memory-safe") {

@@ -51,6 +51,15 @@ pub(crate) fn keccak256(input: &[u8]) -> [u8; 32] {
     output
 }
 
+fn domain_hash(domain: &[u8], input: &[u8]) -> [u8; 32] {
+    let mut output = [0u8; 32];
+    let mut hasher = Keccak::v256();
+    hasher.update(domain);
+    hasher.update(input);
+    hasher.finalize(&mut output);
+    output
+}
+
 /// Decode exactly one 95-character mainnet standard address or subaddress.
 pub(crate) fn decode_mainnet_address(address: &[u8; 95]) -> Result<DecodedAddress, VerifyError> {
     let mut decoded = [0u8; 69];
@@ -144,10 +153,11 @@ pub(crate) fn verify_payment(
 ) -> Result<[u8; 32], VerifyError> {
     let statement = &witness.statement;
     let prefix = parse_payment_prefix(&witness.payment_prefix)?;
-    let output_index = usize::try_from(witness.output_index)
-        .ok()
-        .filter(|index| *index < prefix.outputs.len())
-        .ok_or(VerifyError::PaymentTransaction)?;
+    let output_index =
+        usize::try_from(witness.output_index).map_err(|_| VerifyError::PaymentTransaction)?;
+    if output_index >= prefix.outputs.len() {
+        return Err(VerifyError::PaymentTransaction);
+    }
     let selected_rct = parse_rct_base(&witness.rct_base, prefix.outputs.len(), output_index)?;
 
     let txid = pruned_transaction_id(
@@ -178,7 +188,7 @@ pub(crate) fn verify_payment(
 
     let derivation = shared.mul_by_cofactor().compress().to_bytes();
     let mut derivation_input = derivation.to_vec();
-    write_varint(output_index as u64, &mut derivation_input);
+    write_varint(witness.output_index, &mut derivation_input);
     let shared_scalar = hash_to_scalar(&derivation_input);
     let expected_output = address.spend + ED25519_BASEPOINT_POINT * shared_scalar;
     let selected_output = &prefix.outputs[output_index];
@@ -186,16 +196,13 @@ pub(crate) fn verify_payment(
         return Err(VerifyError::PaymentProof);
     }
     if let Some(actual_tag) = selected_output.view_tag {
-        let mut tag_input = b"view_tag".to_vec();
-        tag_input.extend_from_slice(&derivation_input);
-        if keccak256(&tag_input)[0] != actual_tag {
+        if domain_hash(b"view_tag", &derivation_input)[0] != actual_tag {
             return Err(VerifyError::PaymentProof);
         }
     }
 
-    let mut amount_mask_input = b"amount".to_vec();
-    amount_mask_input.extend_from_slice(&shared_scalar.to_bytes());
-    let amount_mask = keccak256(&amount_mask_input);
+    let shared_scalar_bytes = shared_scalar.to_bytes();
+    let amount_mask = domain_hash(b"amount", &shared_scalar_bytes);
     let mut amount_bytes = selected_rct.encrypted_amount;
     for (byte, mask) in amount_bytes.iter_mut().zip(amount_mask) {
         *byte ^= mask;
@@ -205,9 +212,7 @@ pub(crate) fn verify_payment(
         return Err(VerifyError::PaymentProof);
     }
 
-    let mut commitment_mask_input = b"commitment_mask".to_vec();
-    commitment_mask_input.extend_from_slice(&shared_scalar.to_bytes());
-    let mask = hash_to_scalar(&commitment_mask_input);
+    let mask = Scalar::from_bytes_mod_order(domain_hash(b"commitment_mask", &shared_scalar_bytes));
     let h = decode_prime_point(H_BYTES)?;
     let expected_commitment = ED25519_BASEPOINT_POINT * mask + h * Scalar::from(amount);
     let actual_commitment = decode_prime_point(selected_rct.commitment)?;
@@ -256,18 +261,21 @@ fn verify_out_proof(
     let message_hash = keccak256(&message);
     let separator = keccak256(b"TXPROOF_V2");
 
-    let mut challenge_input = [0u8; 256];
-    challenge_input[..32].copy_from_slice(&message_hash);
-    challenge_input[32..64].copy_from_slice(&proof.shared_secret);
-    challenge_input[64..96].copy_from_slice(&x.compress().to_bytes());
-    challenge_input[96..128].copy_from_slice(&y.compress().to_bytes());
-    challenge_input[128..160].copy_from_slice(&separator);
-    challenge_input[160..192].copy_from_slice(&tx_key.compress().to_bytes());
-    challenge_input[192..224].copy_from_slice(&address.view.compress().to_bytes());
-    if address.kind == AddressKind::Subaddress {
-        challenge_input[224..].copy_from_slice(&address.spend.compress().to_bytes());
-    }
-    if hash_to_scalar(&challenge_input) != c {
+    let spend = match address.kind {
+        AddressKind::Standard => [0u8; 32],
+        AddressKind::Subaddress => address.spend.compress().to_bytes(),
+    };
+    let challenge = [
+        message_hash,
+        proof.shared_secret,
+        x.compress().to_bytes(),
+        y.compress().to_bytes(),
+        separator,
+        tx_key.compress().to_bytes(),
+        address.view.compress().to_bytes(),
+        spend,
+    ];
+    if hash_to_scalar(challenge.as_flattened()) != c {
         return Err(VerifyError::PaymentProof);
     }
     Ok(())

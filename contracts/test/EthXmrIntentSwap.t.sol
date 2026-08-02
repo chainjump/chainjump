@@ -95,7 +95,7 @@ contract EthXmrIntentSwapTest is Test {
         // and jumping directly to the packed leader update. Any compiler or
         // optimizer drift requires re-disassembly and gas re-derivation.
         bytes memory expected =
-            hex"5a620186a081106104f157505f808061049a9695948194612710f15090918561042356";
+            hex"5a620186a081106104f257505f808061049b9695948194612710f15090918561042456";
         bytes memory runtime = address(swapContract).code;
         uint256 matches;
         for (uint256 i = 0; i + expected.length <= runtime.length; ++i) {
@@ -314,17 +314,16 @@ contract EthXmrIntentSwapTest is Test {
 
     function testSettlementReconstructsExactJournalAndPaysRecordedWinnerPermissionlessly() public {
         (bytes32 swapId, EthXmrIntentSwap.LiveSwap memory live) = _createAndBid(8 ether, solver);
-        EthXmrIntentSwap.LiveSwap memory awarded = swapContract.getSwap(swapId);
         bytes memory publicValues = abi.encode(
             swapId,
             recipient,
-            awarded.bestXmrAmount,
-            awarded.minPaymentHeight,
-            awarded.randomxDifficulty,
+            live.bestXmrAmount,
+            live.minPaymentHeight,
+            live.randomxDifficulty,
             TXID
         );
         verifier.configure(VKEY, publicValues, PROOF);
-        vm.warp(awarded.auctionEndTimestamp);
+        vm.warp(live.auctionEndTimestamp);
         vm.roll(block.number + 10_000);
         uint256 winnerBefore = solver.balance;
         uint256 relayerBefore = relayer.balance;

@@ -32,10 +32,9 @@ pub(crate) fn verify_tree_leaf(
 
     let mut current = leaf;
     let mut position;
-    let mut path_index = 0usize;
+    let mut siblings = siblings.iter().copied();
     if index >= unpaired {
-        let sibling = *siblings.get(path_index).ok_or(VerifyError::Inclusion)?;
-        path_index += 1;
+        let sibling = siblings.next().ok_or(VerifyError::Inclusion)?;
         current = if (index - unpaired) & 1 == 0 {
             hash_pair(current, sibling)
         } else {
@@ -48,8 +47,7 @@ pub(crate) fn verify_tree_leaf(
 
     let mut width = lower_power;
     while width > 1 {
-        let sibling = *siblings.get(path_index).ok_or(VerifyError::Inclusion)?;
-        path_index += 1;
+        let sibling = siblings.next().ok_or(VerifyError::Inclusion)?;
         current = if position & 1 == 0 {
             hash_pair(current, sibling)
         } else {
@@ -59,7 +57,7 @@ pub(crate) fn verify_tree_leaf(
         width /= 2;
     }
 
-    if path_index != siblings.len() {
+    if siblings.next().is_some() {
         return Err(VerifyError::Inclusion);
     }
     Ok(current)

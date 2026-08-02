@@ -23,21 +23,13 @@ contract SP1GatewayForkTest is Test {
         hex"4388a21c0000000000000000000000000000000000000000000000000000000000000000002f850ee998974d6cc00e50cd0814b098c05bfade466d28573240d057f253520000000000000000000000000000000000000000000000000000000000000000127cad5430aae9e3c7bb7e9e0d9ddf096da0996e08955ece0b8322bb1192465406e0233d00bdf6f703131855c12f51b37fe4089a14527632e7f29a34184418161e34b03f31164c8a0d7a256f59704f913e6160d3c3bccb8c5dd5b32f19f7815e263292f98c704eac5fd029755881476377ad225cd6d71ac30d27cb8711d3f7711114d38e79385af6e5f35e6fb254dc8b9f8db23c4214fd555fe1d72143b70df80a18f01d2189180a644aac94f2aa1641835dd1e6aaa6b568eedb5388786dbc312c822eebd5475fe6153a50d883d39f13a7a12cf934686d61c0aa978a041f0c5010eeeb2295fec1dc9a06d5c26f25d193c947fbe143c1479b0941960c5748a429";
 
     function testEthereumMainnetGatewayAcceptsHistoricalSP1Proof() public {
-        string memory rpcUrl = vm.envOr("ETHEREUM_MAINNET_RPC_URL", string(""));
-        vm.skip(bytes(rpcUrl).length == 0, "set ETHEREUM_MAINNET_RPC_URL to run fork test");
-
-        vm.createSelectFork(rpcUrl);
-        assertEq(block.chainid, 1);
-        assertGt(GROTH16_GATEWAY.code.length, 0);
+        _selectMainnetFork();
         ISP1Verifier(GROTH16_GATEWAY)
             .verifyProof(HISTORICAL_CHAINJUMP_PARENT_VKEY, PUBLIC_VALUES, PROOF);
     }
 
     function testProductionSettlementAcceptsHistoricalProofOnEthereumMainnet() public {
-        string memory rpcUrl = vm.envOr("ETHEREUM_MAINNET_RPC_URL", string(""));
-        vm.skip(bytes(rpcUrl).length == 0, "set ETHEREUM_MAINNET_RPC_URL to run fork test");
-
-        vm.createSelectFork(rpcUrl);
+        _selectMainnetFork();
         EthXmrIntentSwap swap = new EthXmrIntentSwap(
             GROTH16_GATEWAY, HISTORICAL_CHAINJUMP_PARENT_VKEY, 1_000, 60, 60, 3_600
         );
@@ -73,6 +65,15 @@ contract SP1GatewayForkTest is Test {
         assertTrue(swap.usedTxid(FIXTURE_TXID));
         vm.expectRevert(EthXmrIntentSwap.SwapNotFound.selector);
         swap.getSwap(FIXTURE_SWAP_ID);
+    }
+
+    function _selectMainnetFork() internal {
+        string memory rpcUrl = vm.envOr("ETHEREUM_MAINNET_RPC_URL", string(""));
+        vm.skip(bytes(rpcUrl).length == 0, "set ETHEREUM_MAINNET_RPC_URL to run fork test");
+
+        vm.createSelectFork(rpcUrl);
+        assertEq(block.chainid, 1);
+        assertGt(GROTH16_GATEWAY.code.length, 0);
     }
 
     function _copyLiveSwapStorage(EthXmrIntentSwap swap, bytes32 sourceSwapId, bytes32 targetSwapId)

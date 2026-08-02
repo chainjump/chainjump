@@ -8,7 +8,7 @@ artifact manifest.
 
 - Specification: [`SPECIFICATION.md`](../SPECIFICATION.md), version 0.4
 - Repository location: `SPECIFICATION.md`
-- SHA-256: `ff3b97ad8a4f3941310bd993c310308df68140cc7614d1f74f709d070200bd7a`
+- SHA-256: `d3f06caaf503eb0bbdbcfe98705498f1fcb83b681b319d788c189fa71c3f625e`
 
 ## Guest inputs
 

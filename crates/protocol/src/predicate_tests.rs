@@ -541,7 +541,7 @@ fn every_statement_field_is_bound() {
 }
 
 #[test]
-fn payment_rejects_locks_bad_selection_and_cryptographic_mutations() {
+fn payment_rejects_nonzero_unlock_time_and_bad_output_selection() {
     for unlock_time in [1, 499_999_999, 500_000_000, u64::MAX] {
         let candidate = fixture(Config {
             unlock_time,
@@ -563,7 +563,10 @@ fn payment_rejects_locks_bad_selection_and_cryptographic_mutations() {
         ..Config::default()
     });
     assert_eq!(verify_zero(&changed), Err(VerifyError::PaymentProof));
+}
 
+#[test]
+fn payment_rejects_out_proof_mutations_and_noncanonical_values() {
     for field in 0..3 {
         let mut changed = fixture(Config::default());
         match field {
@@ -574,6 +577,21 @@ fn payment_rejects_locks_bad_selection_and_cryptographic_mutations() {
         assert_eq!(verify_zero(&changed), Err(VerifyError::PaymentProof));
     }
 
+    let mut noncanonical = fixture(Config::default());
+    noncanonical.witness.out_proof.c = [0xff; 32];
+    assert_eq!(verify_zero(&noncanonical), Err(VerifyError::PaymentProof));
+
+    let mut identity = fixture(Config::default());
+    identity.witness.out_proof.shared_secret = {
+        let mut encoded = [0u8; 32];
+        encoded[0] = 1;
+        encoded
+    };
+    assert_eq!(verify_zero(&identity), Err(VerifyError::PaymentProof));
+}
+
+#[test]
+fn payment_rejects_rct_mutations_and_unsupported_types() {
     let mut changed = fixture(Config::default());
     changed.witness.rct_base[2 + 8] ^= 1;
     assert_eq!(verify_zero(&changed), Err(VerifyError::PaymentProof));
@@ -588,7 +606,10 @@ fn payment_rejects_locks_bad_selection_and_cryptographic_mutations() {
         ..Config::default()
     });
     assert_eq!(verify_zero(&changed), Err(VerifyError::PaymentTransaction));
+}
 
+#[test]
+fn payment_rejects_ambiguous_or_malformed_encodings() {
     for changed in [
         fixture(Config {
             duplicate_primary: true,
@@ -621,27 +642,19 @@ fn payment_rejects_locks_bad_selection_and_cryptographic_mutations() {
     ] {
         assert!(verify_zero(&changed).is_err());
     }
+}
 
+#[test]
+fn payment_accepts_exact_winning_amount() {
     let exact_amount = fixture(Config {
         winning_amount: Config::default().payment_amount,
         ..Config::default()
     });
     assert!(verify_zero(&exact_amount).is_ok());
-
-    let mut noncanonical = fixture(Config::default());
-    noncanonical.witness.out_proof.c = [0xff; 32];
-    assert_eq!(verify_zero(&noncanonical), Err(VerifyError::PaymentProof));
-    let mut identity = fixture(Config::default());
-    identity.witness.out_proof.shared_secret = {
-        let mut encoded = [0u8; 32];
-        encoded[0] = 1;
-        encoded
-    };
-    assert_eq!(verify_zero(&identity), Err(VerifyError::PaymentProof));
 }
 
 #[test]
-fn statement_address_and_miner_domains_are_fail_closed() {
+fn statement_rejects_zero_fields() {
     for field in 0..3 {
         let mut changed = fixture(Config::default());
         match field {
@@ -651,7 +664,10 @@ fn statement_address_and_miner_domains_are_fail_closed() {
         }
         assert_eq!(verify_zero(&changed), Err(VerifyError::Statement));
     }
+}
 
+#[test]
+fn address_rejects_valid_checksum_on_wrong_network() {
     let mut wrong_network = fixture(Config::default());
     let (_, _, address) = address_material(AddressKind::Standard, 500);
     // Decode, change the network byte to testnet standard, recompute the
@@ -666,7 +682,10 @@ fn statement_address_and_miner_domains_are_fail_closed() {
     wrong_network.witness.statement.recipient_address = encode_address(&decoded);
     assert_ne!(wrong_network.witness.statement.recipient_address, address);
     assert_eq!(verify_zero(&wrong_network), Err(VerifyError::Address));
+}
 
+#[test]
+fn miner_transaction_rejects_mutations_before_randomx() {
     let baseline = fixture(Config::default());
     for mutation in 0..3 {
         let mut changed = baseline.witness.clone();
@@ -718,7 +737,7 @@ fn inclusion_height_and_independent_paths_are_exact() {
 }
 
 #[test]
-fn block_links_accept_identity_and_maximum_chain_only() {
+fn block_links_accept_identity_and_maximum_chain() {
     assert!(verify_zero(&fixture(Config::default())).is_ok());
     let maximum = fixture(Config {
         link_count: MAX_BLOCK_LINKS,
@@ -726,7 +745,10 @@ fn block_links_accept_identity_and_maximum_chain_only() {
     });
     assert_eq!(maximum.witness.linked_blocks.len(), MAX_BLOCK_LINKS + 1);
     assert!(verify_zero(&maximum).is_ok());
+}
 
+#[test]
+fn block_links_reject_broken_links_and_unsupported_versions() {
     let mut changed = fixture(Config {
         link_count: 2,
         ..Config::default()
@@ -739,7 +761,10 @@ fn block_links_accept_identity_and_maximum_chain_only() {
         changed.witness.linked_blocks[0][0] = major;
         assert_eq!(verify_zero(&changed), Err(VerifyError::BlockLink));
     }
+}
 
+#[test]
+fn hashing_blobs_reject_malformed_encodings_before_randomx() {
     let baseline = fixture(Config::default());
     for mutation in 0..3 {
         let mut changed = baseline.witness.clone();
@@ -759,7 +784,10 @@ fn block_links_accept_identity_and_maximum_chain_only() {
             Err(VerifyError::BlockLink)
         );
     }
+}
 
+#[test]
+fn witness_rejects_too_many_linked_blocks() {
     let mut too_many = fixture(Config {
         link_count: MAX_BLOCK_LINKS,
         ..Config::default()

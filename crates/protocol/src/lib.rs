@@ -54,7 +54,7 @@ pub enum VerifyError {
 /// The deployed guest supplies [`randomx_sp1::hash`] directly.
 pub fn verify_with_hasher<F>(encoded: &[u8], randomx: F) -> Result<PublicValues, VerifyError>
 where
-    F: FnOnce(&[u8; 32], &[u8]) -> [u8; 32],
+    F: FnOnce(&[u8], &[u8]) -> [u8; 32],
 {
     let witness = Witness::decode(encoded)?;
     witness.statement.validate()?;
@@ -98,8 +98,6 @@ where
         }
     }
 
-    // Decoding guarantees one to MAX_BLOCK_LINKS + 1 blobs. The payment blob
-    // above and every successor in the loop have therefore all been parsed.
     let work_blob = &witness.linked_blocks[witness.linked_blocks.len() - 1];
     let output = randomx(&witness.randomx_key, work_blob);
     if !meets_difficulty(output, witness.statement.randomx_difficulty) {

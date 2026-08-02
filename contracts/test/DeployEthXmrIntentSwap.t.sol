@@ -15,27 +15,26 @@ contract DeployEthXmrIntentSwapTest is Test {
         script = new DeployEthXmrIntentSwap();
         vm.chainId(1);
         vm.etch(GATEWAY, hex"00");
-        vm.setEnv("DEPLOYER_PRIVATE_KEY", "1");
-        vm.setEnv("CHAINJUMP_PROGRAM_VKEY", vm.toString(VKEY));
-        vm.setEnv("CHAINJUMP_BOND_BPS", "1500");
-        vm.setEnv("CHAINJUMP_AUCTION_SECONDS", "60");
-        vm.setEnv("CHAINJUMP_MIN_SETTLEMENT_WINDOW_SECONDS", "120");
-        vm.setEnv("CHAINJUMP_MAX_SETTLEMENT_WINDOW_SECONDS", "3600");
     }
 
-    function testValidationAndExactMainnetDeployment() public {
+    function testRejectsNonMainnetDeployment() public {
+        _setValidEnvironment();
         vm.chainId(31_337);
         vm.expectRevert(
             abi.encodeWithSelector(DeployEthXmrIntentSwap.EthereumMainnetOnly.selector, 31_337)
         );
         script.run();
+    }
 
-        vm.chainId(1);
+    function testRejectsZeroPrivateKey() public {
+        _setValidEnvironment();
         vm.setEnv("DEPLOYER_PRIVATE_KEY", "0");
         vm.expectRevert(DeployEthXmrIntentSwap.InvalidPrivateKey.selector);
         script.run();
+    }
 
-        vm.setEnv("DEPLOYER_PRIVATE_KEY", "1");
+    function testRejectsUint32EnvironmentOverflow() public {
+        _setValidEnvironment();
         uint256 tooLarge = uint256(type(uint32).max) + 1;
         vm.setEnv("CHAINJUMP_BOND_BPS", vm.toString(tooLarge));
         vm.expectRevert(
@@ -46,8 +45,10 @@ contract DeployEthXmrIntentSwapTest is Test {
             )
         );
         script.run();
+    }
 
-        vm.setEnv("CHAINJUMP_BOND_BPS", "1500");
+    function testDeploysExactMainnetConfiguration() public {
+        _setValidEnvironment();
         EthXmrIntentSwap deployed = script.run();
         assertEq(deployed.SP1_VERIFIER(), GATEWAY);
         assertEq(deployed.PROGRAM_VKEY(), VKEY);
@@ -55,5 +56,14 @@ contract DeployEthXmrIntentSwapTest is Test {
         assertEq(deployed.AUCTION_SECONDS(), 60);
         assertEq(deployed.MIN_SETTLEMENT_WINDOW_SECONDS(), 120);
         assertEq(deployed.MAX_SETTLEMENT_WINDOW_SECONDS(), 3_600);
+    }
+
+    function _setValidEnvironment() internal {
+        vm.setEnv("DEPLOYER_PRIVATE_KEY", "1");
+        vm.setEnv("CHAINJUMP_PROGRAM_VKEY", vm.toString(VKEY));
+        vm.setEnv("CHAINJUMP_BOND_BPS", "1500");
+        vm.setEnv("CHAINJUMP_AUCTION_SECONDS", "60");
+        vm.setEnv("CHAINJUMP_MIN_SETTLEMENT_WINDOW_SECONDS", "120");
+        vm.setEnv("CHAINJUMP_MAX_SETTLEMENT_WINDOW_SECONDS", "3600");
     }
 }

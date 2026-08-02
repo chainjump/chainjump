@@ -4,10 +4,10 @@
   "program": {
     "name": "chainjump-program",
     "elf": "chainjump-program",
-    "elfBytes": 420472,
-    "elfSha256": "6f532e35a88ff409248ed844456e6de23da2a4ddd3ba64a7350be2f4f0770ce1",
+    "elfBytes": 419272,
+    "elfSha256": "bbcf9b0f2147d008e88e674288ac20fd4c3c848b1d4bdd8e2c853f20ba2770f0",
     "vkeyFile": "chainjump-program.vkey",
-    "vkey": "0x003c73fe728b35273139ec10d6a82d814e21bfc95f0584c1c4956ac9f58d7bd6",
+    "vkey": "0x009437db4aaea457ba608d0c804b823f10b4eb20e6ebb0fdedb1d2291548944f",
     "publicValuesEncoding": "abi.encode(bytes32,bytes,uint64,uint64,uint128,bytes32)",
     "publicValuesBytes": 320,
     "maximumPrivateHintBytes": 2500000
@@ -17,12 +17,12 @@
     "dockerImage": "ghcr.io/succinctlabs/sp1:v6.3.1",
     "dockerImageDigest": "sha256:0942a27dbe8e38f4b14f3732e779df4027b17bde93e9fbc9e8c773c15eb63400",
     "locked": true,
-    "byteIdenticalDockerBuildsObserved": 2,
+    "byteIdenticalDockerBuildsObserved": 1,
     "sourceChecksums": "SOURCE_SHA256SUMS"
   },
   "sourcePins": {
     "protocolVersion": "0.4",
-    "protocolSpecificationSha256": "ff3b97ad8a4f3941310bd993c310308df68140cc7614d1f74f709d070200bd7a",
+    "protocolSpecificationSha256": "d3f06caaf503eb0bbdbcfe98705498f1fcb83b681b319d788c189fa71c3f625e",
     "cargoLockSha256": "a28f5f47522dff5e6cb1ba6898a0954cc6aac04d18302e3d8ac76768b19a34bc",
     "randomxSp1GitRevision": "a7de1d52c5d2c507f7c8bd6cbaa95f3fa52a8b0a",
     "moneroGitRevision": "25baaafad81a6e202a0cb5ee6df0b2c9b8a6ec64"
@@ -32,12 +32,12 @@
     "evmVersion": "prague",
     "viaIr": true,
     "optimizerRuns": 10000,
-    "unlinkedRuntimeBytes": 5479,
-    "unlinkedRuntimeKeccak256": "0xa8fdf280f1eab57c8d9ca6d236378548acdbb0ac07d04e28b08aa8fcfa0757b1",
+    "unlinkedRuntimeBytes": 5924,
+    "unlinkedRuntimeKeccak256": "0x4679ec29a82785ea3661dc04052dcd3ecab0a8fa98bb32025478188ede4d7a24",
     "ethereumMainnetSp1Groth16Gateway": "0x397A5f7f3dBd538f23DE225B51f532c34448dA9B"
   },
   "localExecution": {
-    "cycles": 6457882726,
+    "cycles": 6457879449,
     "privateInputBytes": 1023,
     "privateInputSha256": "772a222e6da47d71be3e381025e5824b863b2add4598b4221647fc90c8a36b91",
     "publicValuesBytes": 320,

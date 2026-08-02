@@ -44,7 +44,7 @@ settlement_window_seconds   elapsed EVM timestamp seconds
 eth_principal       msg.value, in wei
 ```
 
-The contract requires a 95-byte `recipient_address` and positive `eth_principal`, `min_xmr_amount`, `min_payment_height`, and `randomx_difficulty`. It requires `MIN_SETTLEMENT_WINDOW_SECONDS <= settlement_window_seconds <= MAX_SETTLEMENT_WINDOW_SECONDS`. The XMR amount and height fit `uint64`, difficulty fits `uint128`, and the settlement window in seconds fits `uint32`. Both derived deadline timestamps must fit `uint64`. Solidity's checked arithmetic applies to the direct bond, counter, payout, and timestamp calculations. The guest, rather than Solidity, validates the address checksum and network prefix.
+The contract requires a 95-byte `recipient_address` and positive `eth_principal`, `min_xmr_amount`, `min_payment_height`, and `randomx_difficulty`. It requires `MIN_SETTLEMENT_WINDOW_SECONDS <= settlement_window_seconds <= MAX_SETTLEMENT_WINDOW_SECONDS`. The XMR amount and height fit `uint64`, difficulty fits `uint128`, and the settlement window in seconds fits `uint32`. The later `deadline_timestamp` must fit `uint64`; because the settlement window is positive, that bound also proves that `auction_end_timestamp` fits. Solidity's checked arithmetic applies to the direct bond, counter, payout, and timestamp calculations. The guest, rather than Solidity, validates the address checksum and network prefix.
 
 The solver bond is native ETH and is not another user parameter:
 
@@ -110,7 +110,7 @@ LiveSwap {
 }
 ```
 
-`auction_end_timestamp` and `deadline_timestamp` are `uint64` EVM timestamp-second values. The corresponding `IntentCreated` event fields are also `uint64`. Creation performs timestamp additions in `uint256`, requires each result to be at most `type(uint64).max`, and only then narrows it for storage and emission.
+`auction_end_timestamp` and `deadline_timestamp` are `uint64` EVM timestamp-second values. The corresponding `IntentCreated` event fields are also `uint64`. Creation performs timestamp additions in `uint256`, requires the later deadline to be at most `type(uint64).max`, and only then narrows both values for storage and emission.
 
 `solver_bond` is not stored: `eth_principal` and immutable `BOND_BPS` determine it whenever needed.
 
@@ -225,17 +225,16 @@ One function handles both objective expiration cases:
 ```text
 expire(swap_id):
     require live swap exists
-    cache user, best_solver, eth_principal, and solver_bond
+    cache user and eth_principal
+    payout = eth_principal
     if best_solver == address(0):
         require block.timestamp >= auction_end_timestamp
-        delete swap
-        emit SwapExpired(swap_id)
-        send_eth_exact(cached_user, cached_eth_principal)
     else:
         require block.timestamp >= deadline_timestamp
-        delete swap
-        emit SwapExpired(swap_id)
-        send_eth_exact(cached_user, cached_eth_principal + cached_solver_bond)
+        payout += solver_bond(eth_principal)
+    delete swap
+    emit SwapExpired(swap_id)
+    send_eth_exact(cached_user, payout)
 ```
 
 If the exact transfer fails, the event and deletion revert with it. The swap remains live and `expire` remains retryable; a successful expiration always pays the user in the same transaction.

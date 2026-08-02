@@ -7,7 +7,7 @@ independent security audit.
 ## Guest and predicate
 
 - `cargo fmt --all -- --check`: passed.
-- `cargo test --workspace --locked`: 20 passed, 0 failed, 1 deliberately
+- `cargo test --workspace --locked`: 29 passed, 0 failed, 1 deliberately
   ignored fixture-printer.
 - `cargo clippy --workspace --all-targets --locked -- -D warnings`: passed.
 - RustSec: no known vulnerabilities; one upstream unmaintained warning is
@@ -16,19 +16,19 @@ independent security audit.
   the previous limb implementation at exact boundaries and for 10,000 wide
   pseudo-random `(hash, difficulty)` pairs. The limb implementation is retained
   only as this independent test oracle.
-- Docker SP1 build: two final-source builds were byte-identical.
-- ELF: 420,472 bytes; SHA-256
-  `6f532e35a88ff409248ed844456e6de23da2a4ddd3ba64a7350be2f4f0770ce1`.
+- Docker SP1 build: one final-source build completed successfully.
+- ELF: 419,272 bytes; SHA-256
+  `bbcf9b0f2147d008e88e674288ac20fd4c3c848b1d4bdd8e2c853f20ba2770f0`.
 - Derived parent vkey:
-  `0x003c73fe728b35273139ec10d6a82d814e21bfc95f0584c1c4956ac9f58d7bd6`.
+  `0x009437db4aaea457ba608d0c804b823f10b4eb20e6ebb0fdedb1d2291548944f`.
 
 The complete retained ELF was executed with the deterministic difficulty-one
 predicate fixture printed by `print_sp1_execution_fixture`. That execution ran
 one complete RandomX call and halted successfully. The emitted 320-byte journal
 exactly matched the native predicate result and the Solidity ABI fixture. The
 guest consumed its only input with one direct `read_vec` call and consumed
-6,457,882,726 cycles. Relative to the preceding limb-based release, the ELF is
-55,136 bytes larger and this fixture consumes 1,009 additional cycles.
+6,457,879,449 cycles. Compared with the limb-based release at commit `1ab94b5`,
+the ELF is 53,936 bytes larger and this fixture consumes 2,268 fewer cycles.
 
 - Private fixture: 1,023 bytes; SHA-256
   `772a222e6da47d71be3e381025e5824b863b2add4598b4221647fc90c8a36b91`.
@@ -46,18 +46,18 @@ RandomX library source remained clean and unchanged.
 - Production build: Solidity 0.8.35, via-IR, Prague, 10,000 optimizer runs.
 - `forge fmt --check` and `forge lint`: passed.
 - Unit/fuzz suite: 32 passed, including 2,000 runs of the bond oracle.
-- Deployment-script suite: 1 passed, covering its mainnet gate, private-key
+- Deployment-script suite: 4 passed, covering its mainnet gate, private-key
   check, environment narrowing, and successful immutable deployment.
 - Stateful suite: both invariants passed with 512 runs, depth 128, and 65,536
   handler calls reported for each invariant; zero handler reverts.
 - Coverage-oriented run (bytecode-shape regression excluded because coverage
-  changes compiler instrumentation): production contract 97.06% lines,
-  97.71% statements, 100% branches, and 100% functions; deployment script 100%
+  changes compiler instrumentation): production contract 96.77% lines,
+  97.50% statements, 100% branches, and 100% functions; deployment script 100%
   in every category. The three reported uncovered production lines are inline
   assembly calls that Foundry does not instrument; dedicated behavior and
   opcode-shape tests exercise all three.
-- Optimized runtime: 5,479 bytes, with unlinked Keccak-256
-  `0xa8fdf280f1eab57c8d9ca6d236378548acdbb0ac07d04e28b08aa8fcfa0757b1`.
+- Optimized runtime: 5,924 bytes, with unlinked Keccak-256
+  `0x4679ec29a82785ea3661dc04052dcd3ecab0a8fa98bb32025478188ede4d7a24`.
 - The pinned replacement-refund opcode regression and conservative gas
   derivation both passed under the production build.
 

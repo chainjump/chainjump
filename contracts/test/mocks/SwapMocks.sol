@@ -14,7 +14,6 @@ contract MockSP1Verifier is ISP1Verifier {
         expectedVKey = vkey;
         expectedPublicValuesHash = keccak256(publicValues);
         expectedProofHash = keccak256(proof);
-        accept = true;
     }
 
     function setAccept(bool value) external {
