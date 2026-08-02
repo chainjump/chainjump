@@ -8,8 +8,8 @@ publish = false
 
 [dependencies]
 curve25519-dalek.workspace = true
+num-bigint = { version = "=0.4.8", default-features = false }
 tiny-keccak.workspace = true
 
 [dev-dependencies]
 hex.workspace = true
-num-bigint = "=0.4.8"

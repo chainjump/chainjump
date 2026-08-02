@@ -21,3 +21,4 @@ except where the deployment script uses development-only scripting helpers.
 
 Rust crate dependencies and their exact versions are enumerated in `Cargo.lock`.
 Their respective upstream license terms continue to apply.
+The directly used `num-bigint` 0.4.8 crate is licensed under MIT OR Apache-2.0.

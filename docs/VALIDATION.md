@@ -1,6 +1,6 @@
 # Validation record
 
-The following checks were completed on 2026-08-01 UTC against the source and
+The following checks were completed on 2026-08-02 UTC against the source and
 artifacts in this workspace. They are reproducibility evidence, not an
 independent security audit.
 
@@ -12,18 +12,23 @@ independent security audit.
 - `cargo clippy --workspace --all-targets --locked -- -D warnings`: passed.
 - RustSec: no known vulnerabilities; one upstream unmaintained warning is
   recorded in `PROVENANCE.md`.
+- The production `BigUint` difficulty predicate matched the arithmetic body of
+  the previous limb implementation at exact boundaries and for 10,000 wide
+  pseudo-random `(hash, difficulty)` pairs. The limb implementation is retained
+  only as this independent test oracle.
 - Docker SP1 build: two final-source builds were byte-identical.
-- ELF: 365,336 bytes; SHA-256
-  `69573a59b654882efcfb70245bb724a883478617ab8e5297ae134f9ebddbc1bb`.
+- ELF: 420,472 bytes; SHA-256
+  `6f532e35a88ff409248ed844456e6de23da2a4ddd3ba64a7350be2f4f0770ce1`.
 - Derived parent vkey:
-  `0x00bc073d51dc3703e62e68d6d6dbf032a0419b9a05a1ccc3b1cab91c8d5370b4`.
+  `0x003c73fe728b35273139ec10d6a82d814e21bfc95f0584c1c4956ac9f58d7bd6`.
 
 The complete retained ELF was executed with the deterministic difficulty-one
 predicate fixture printed by `print_sp1_execution_fixture`. That execution ran
 one complete RandomX call and halted successfully. The emitted 320-byte journal
 exactly matched the native predicate result and the Solidity ABI fixture. The
 guest consumed its only input with one direct `read_vec` call and consumed
-6,457,881,717 cycles.
+6,457,882,726 cycles. Relative to the preceding limb-based release, the ELF is
+55,136 bytes larger and this fixture consumes 1,009 additional cycles.
 
 - Private fixture: 1,023 bytes; SHA-256
   `772a222e6da47d71be3e381025e5824b863b2add4598b4221647fc90c8a36b91`.

@@ -36,6 +36,12 @@ repository retains its own differential corpus, reproducible standalone ELF,
 vkey, live-network proof, and attribution. None of that standalone program
 identity transfers to this parent guest.
 
+Difficulty arithmetic uses `num-bigint` 0.4.8 with default features disabled,
+locked to crates.io checksum
+`c89e69e7e0f03bea5ef08013795c25018e101932225a656383bd384495ecc367`.
+The preceding fixed-limb arithmetic body remains test-only as an independent
+oracle for exact boundaries and 10,000 wide pseudo-random inputs.
+
 Program-key setup is local. SP1's `NetworkProver::setup` name refers to the
 client used for remote proof requests, but in v6.3.1 that method delegates to
 the client's in-process `SP1LightNode`, which disassembles the ELF and runs the
@@ -44,7 +50,7 @@ that way before requesting a remote proof. The current vkey is also reproduced
 locally with the installed `cargo-prove` vkey command; neither identity accepts
 a vkey supplied by a remote fulfiller.
 
-A RustSec advisory scan on 2026-08-01 reported no known vulnerabilities in the
+A RustSec advisory scan on 2026-08-02 reported no known vulnerabilities in the
 125 locked crates. It reported one allowed maintenance warning,
 `RUSTSEC-2025-0141`, for `bincode 1.3.3`. That crate is an upstream transitive
 dependency of the pinned `sp1-zkvm`/`sp1-lib` 6.3.1 stack; it is not selected

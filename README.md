@@ -110,10 +110,10 @@ The current release identity is:
 
 | Item | Value |
 | --- | --- |
-| ELF size | 365,336 bytes |
-| ELF SHA-256 | `69573a59b654882efcfb70245bb724a883478617ab8e5297ae134f9ebddbc1bb` |
-| Parent vkey | `0x00bc073d51dc3703e62e68d6d6dbf032a0419b9a05a1ccc3b1cab91c8d5370b4` |
-| Local execution | 6,457,881,717 cycles; exact 320-byte journal matched |
+| ELF size | 420,472 bytes |
+| ELF SHA-256 | `6f532e35a88ff409248ed844456e6de23da2a4ddd3ba64a7350be2f4f0770ce1` |
+| Parent vkey | `0x003c73fe728b35273139ec10d6a82d814e21bfc95f0584c1c4956ac9f58d7bd6` |
+| Local execution | 6,457,882,726 cycles; exact 320-byte journal matched |
 
 `artifacts/MANIFEST.json` binds those values to the source, toolchain, RandomX,
 Monero, Solidity, and verifier pins used for this build.

@@ -1,13 +1,13 @@
 {
   "schema": "chainjump-release-artifacts-v1",
-  "createdAtUtc": "2026-08-01",
+  "createdAtUtc": "2026-08-02",
   "program": {
     "name": "chainjump-program",
     "elf": "chainjump-program",
-    "elfBytes": 365336,
-    "elfSha256": "69573a59b654882efcfb70245bb724a883478617ab8e5297ae134f9ebddbc1bb",
+    "elfBytes": 420472,
+    "elfSha256": "6f532e35a88ff409248ed844456e6de23da2a4ddd3ba64a7350be2f4f0770ce1",
     "vkeyFile": "chainjump-program.vkey",
-    "vkey": "0x00bc073d51dc3703e62e68d6d6dbf032a0419b9a05a1ccc3b1cab91c8d5370b4",
+    "vkey": "0x003c73fe728b35273139ec10d6a82d814e21bfc95f0584c1c4956ac9f58d7bd6",
     "publicValuesEncoding": "abi.encode(bytes32,bytes,uint64,uint64,uint128,bytes32)",
     "publicValuesBytes": 320,
     "maximumPrivateHintBytes": 2500000
@@ -37,7 +37,7 @@
     "ethereumMainnetSp1Groth16Gateway": "0x397A5f7f3dBd538f23DE225B51f532c34448dA9B"
   },
   "localExecution": {
-    "cycles": 6457881717,
+    "cycles": 6457882726,
     "privateInputBytes": 1023,
     "privateInputSha256": "772a222e6da47d71be3e381025e5824b863b2add4598b4221647fc90c8a36b91",
     "publicValuesBytes": 320,
