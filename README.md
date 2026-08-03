@@ -56,6 +56,9 @@ that revision is unchanged from the reviewed v0.1.0 release lineage. The path
 dependency is intentional: a reproducible Docker build must mount both sibling
 repositories. Full provenance is in [docs/PROVENANCE.md](docs/PROVENANCE.md).
 
+The decision not to add Cuprate or monero-oxide to the fixed guest is recorded
+in [docs/MONERO_LIBRARY_REVIEW.md](docs/MONERO_LIBRARY_REVIEW.md).
+
 ## Test
 
 Rust predicate tests and static checks:
