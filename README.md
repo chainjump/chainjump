@@ -17,7 +17,8 @@ and privacy disclosures before real funds are used.
   inclusion, version-16 hashing-blob links, and exact non-truncating difficulty.
 - `program`: one SP1 v6.3.1 guest that runs the complete predicate and commits
   exactly the 320-byte Solidity ABI journal.
-- `contracts/src`: the four-transition bonded auction and settlement contract.
+- `contracts/src`: the four-transition bonded auction and settlement contract,
+  with the SP1 v6.1.0 Groth16 route selector fixed in bytecode.
 - `contracts/script`: a chain-ID-locked Ethereum-mainnet deployment script using
   the canonical SP1 Groth16 gateway.
 - `contracts/test`: unit, fuzz, callback/reentrancy, gas-regression, invariant,

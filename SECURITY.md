@@ -62,9 +62,16 @@ narrower and different trust model from a Monero light client.
 
 ## Immutable deployment boundary
 
-The verifier, parent program vkey, economic parameters, network/version domain,
-maximum link count, and gas policy are immutable. Upgrades require a new
-deployment. Existing swaps stay governed by the contract they funded.
+The verifier, SP1 v6.1.0 Groth16 route selector (`0x4388a21c`), parent program
+vkey, economic parameters, network/version domain, maximum link count, and gas
+policy are immutable. Upgrades require a new deployment. Existing swaps stay
+governed by the contract they funded.
+
+SP1 gateway owners can freeze the pinned route. Freezing can remove settlement
+availability, but a proof cannot select a different registered route because
+the contract checks its selector before calling the gateway. This residual
+liveness authority is accepted; future intents can move to a newly deployed
+contract set, while existing intents retain their ordinary expiration path.
 
 The 100,000-gas replacement threshold applies only to the pinned Solidity
 0.8.35 via-IR Prague runtime described in `docs/GAS_DERIVATION.md`. Re-derive it

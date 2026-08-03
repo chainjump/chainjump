@@ -11,7 +11,7 @@ contract SwapHandler is Test {
     bytes internal constant RECIPIENT = bytes(
         "4ADT1BtbxqEWeMKp9GgPr2NeyJXXtNxvoDawpyA4WpzFcGcoHUvXeijE66DNfohE9r1bQYaBiQjEtKE7CtkTdLwiDznFzra"
     );
-    bytes internal constant PROOF = hex"deadbeef";
+    bytes internal constant PROOF = hex"4388a21cdeadbeef";
 
     EthXmrIntentSwap public immutable target;
     MockSP1Verifier public immutable verifier;

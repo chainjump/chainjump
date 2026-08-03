@@ -51,6 +51,7 @@ contract DeployEthXmrIntentSwapTest is Test {
         _setValidEnvironment();
         EthXmrIntentSwap deployed = script.run();
         assertEq(deployed.SP1_VERIFIER(), GATEWAY);
+        assertEq(deployed.SP1_VERIFIER_SELECTOR(), bytes4(0x4388a21c));
         assertEq(deployed.PROGRAM_VKEY(), VKEY);
         assertEq(deployed.BOND_BPS(), 1_500);
         assertEq(deployed.AUCTION_SECONDS(), 60);

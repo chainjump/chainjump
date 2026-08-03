@@ -13,40 +13,40 @@ schedule requires a fresh derivation and deployment.
 
 ## Pinned refund sequence
 
-The unlinked deployed bytecode is 5,924 bytes and has Keccak-256 digest:
+The unlinked deployed bytecode is 6,107 bytes and has Keccak-256 digest:
 
 ```text
-0x4679ec29a82785ea3661dc04052dcd3ecab0a8fa98bb32025478188ede4d7a24
+0xe5df6af0f7b1fe42210ad638f2229c1aa09c098ced6e5f0c4d74a67a77b91ad9
 ```
 
 The relevant disassembly is:
 
 ```text
-000004ce: JUMPDEST
-000004cf: GAS
-000004d0: PUSH3 0x0186a0       # 100,000
-000004d4: DUP2
-000004d5: LT
-000004d6: PUSH2 0x04f2
-000004d9: JUMPI
-000004da: POP
-000004db: PUSH0               # output size = 0
-000004dc: DUP1                # output offset = 0
-000004dd: DUP1                # input size = 0
-000004de: PUSH2 0x049b        # input offset / continuation value
-000004e1: SWAP7
-000004e2: SWAP6
-000004e3: SWAP5
-000004e4: DUP2
-000004e5: SWAP5
-000004e6: PUSH2 0x2710        # requested child gas = 10,000
-000004e9: CALL
-000004ea: POP                 # ignore success; copy no return data
-000004eb: SWAP1
-000004ec: SWAP2
-000004ed: DUP6
-000004ee: PUSH2 0x0424
-000004f1: JUMP                # leader update, event, guard cleanup
+00000513: JUMPDEST
+00000514: GAS
+00000515: PUSH3 0x0186a0       # 100,000
+00000519: DUP2
+0000051a: LT
+0000051b: PUSH2 0x0537
+0000051e: JUMPI
+0000051f: POP
+00000520: PUSH0               # output size = 0
+00000521: DUP1                # output offset = 0
+00000522: DUP1                # input size = 0
+00000523: PUSH2 0x04e0        # input offset / continuation value
+00000526: SWAP7
+00000527: SWAP6
+00000528: SWAP5
+00000529: DUP2
+0000052a: SWAP5
+0000052b: PUSH2 0x2710        # requested child gas = 10,000
+0000052e: CALL
+0000052f: POP                 # ignore success; copy no return data
+00000530: SWAP1
+00000531: SWAP2
+00000532: DUP6
+00000533: PUSH2 0x0469
+00000536: JUMP                # leader update, event, guard cleanup
 ```
 
 `testPinnedRefundBytecodeShape` makes this sequence a build regression test.

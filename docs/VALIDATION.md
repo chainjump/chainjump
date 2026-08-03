@@ -1,8 +1,8 @@
 # Validation record
 
-The following checks were completed on 2026-08-02 UTC against the source and
-artifacts in this workspace. They are reproducibility evidence, not an
-independent security audit.
+The following checks were completed on 2026-08-02 through 2026-08-03 UTC
+against the source and artifacts in this workspace. They are reproducibility
+evidence, not an independent security audit.
 
 ## Guest and predicate
 
@@ -53,19 +53,18 @@ RandomX library source remained clean and unchanged.
 
 - Production build: Solidity 0.8.35, via-IR, Prague, 10,000 optimizer runs.
 - `forge fmt --check` and `forge lint`: passed.
-- Unit/fuzz suite: 32 passed, including 2,000 runs of the bond oracle.
+- Unit/fuzz suite: 33 passed, including 2,000 runs of the bond oracle and a
+  regression proving wrong or truncated SP1 route selectors fail before the
+  gateway call.
 - Deployment-script suite: 4 passed, covering its mainnet gate, private-key
   check, environment narrowing, and successful immutable deployment.
 - Stateful suite: both invariants passed with 512 runs, depth 128, and 65,536
   handler calls reported for each invariant; zero handler reverts.
 - Coverage-oriented run (bytecode-shape regression excluded because coverage
-  changes compiler instrumentation): production contract 96.77% lines,
-  97.50% statements, 100% branches, and 100% functions; deployment script 100%
-  in every category. The three reported uncovered production lines are inline
-  assembly calls that Foundry does not instrument; dedicated behavior and
-  opcode-shape tests exercise all three.
-- Optimized runtime: 5,924 bytes, with unlinked Keccak-256
-  `0x4679ec29a82785ea3661dc04052dcd3ecab0a8fa98bb32025478188ede4d7a24`.
+  changes compiler instrumentation): production contract and deployment script
+  both reported 100% lines, statements, branches, and functions.
+- Optimized runtime: 6,107 bytes, with unlinked Keccak-256
+  `0xe5df6af0f7b1fe42210ad638f2229c1aa09c098ced6e5f0c4d74a67a77b91ad9`.
 - The pinned replacement-refund opcode regression and conservative gas
   derivation both passed under the production build.
 
@@ -91,10 +90,10 @@ A superseded parent ELF was proven on the Succinct Prover Network mainnet:
 - the retained SDK proof is 2,015 bytes with SHA-256
   `66cda682ef228337a093e04c4160d23740ff5df4c0c6aaf3e5c4a75f289ba5f9`;
 - a read-only chain-1 `eth_call` accepted the exact parent vkey, journal, and
-  proof at the canonical Groth16 gateway; and
+  selector-prefixed proof at the canonical Groth16 gateway; and
 - the independent Foundry fork regressions repeated direct gateway acceptance
   and exercised the production contract's complete settlement, txid, cleanup,
-  and payout path at Ethereum block 25,658,333 (`235,166` and `1,634,861` gas
+  and payout path at Ethereum block 25,658,333 (`234,903` and `1,669,518` gas
   respectively).
 
 The historical request cost 3.09417389548 PROVE, exactly matching the requester

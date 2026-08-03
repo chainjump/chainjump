@@ -89,8 +89,11 @@ export CHAINJUMP_MAX_SETTLEMENT_WINDOW_SECONDS='<reviewed-uint32>'
 ```
 
 The script checks `block.chainid == 1` and hard-pins the Ethereum SP1 Groth16
-gateway. Run a non-broadcast simulation and inspect its trace and predicted
-address:
+gateway. The deployed contract separately hard-pins the SP1 v6.1.0 Groth16
+route selector `0x4388a21c`. Run a non-broadcast simulation and inspect its
+trace and predicted address. Immediately before deployment, independently
+confirm that this exact gateway route is still live and resolves to the reviewed
+v6.1.0 verifier:
 
 ```bash
 forge script contracts/script/DeployEthXmrIntentSwap.s.sol:DeployEthXmrIntentSwap \
@@ -121,6 +124,8 @@ immutable getter, and zero counters:
 test "$(cast chain-id --rpc-url "$ETHEREUM_MAINNET_RPC_URL")" = 1
 cast code "$DEPLOYED_ADDRESS" --rpc-url "$ETHEREUM_MAINNET_RPC_URL"
 cast call "$DEPLOYED_ADDRESS" 'SP1_VERIFIER()(address)' \
+  --rpc-url "$ETHEREUM_MAINNET_RPC_URL"
+cast call "$DEPLOYED_ADDRESS" 'SP1_VERIFIER_SELECTOR()(bytes4)' \
   --rpc-url "$ETHEREUM_MAINNET_RPC_URL"
 cast call "$DEPLOYED_ADDRESS" 'PROGRAM_VKEY()(bytes32)' \
   --rpc-url "$ETHEREUM_MAINNET_RPC_URL"

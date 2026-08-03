@@ -8,6 +8,10 @@ import { ISP1Verifier } from "./interfaces/ISP1Verifier.sol";
 ///         against the immutable SP1 payment/RandomX predicate.
 contract EthXmrIntentSwap {
     uint256 private constant _BPS_DENOMINATOR = 10_000;
+    /// @notice Route selector for the SP1 v6.1.0 Groth16 verifier.
+    /// @dev This is the first four bytes of SHA-256(groth16_vk.bin). A different
+    ///      proof system or circuit version requires a new contract deployment.
+    bytes4 public constant SP1_VERIFIER_SELECTOR = 0x4388a21c;
     uint256 public constant BID_REFUND_GAS = 10_000;
     /// @dev Calibrated for this repository's pinned Solidity 0.8.35 via-IR,
     ///      Prague bytecode. It covers the cold/value/new-account CALL envelope,
@@ -263,6 +267,9 @@ contract EthXmrIntentSwap {
     }
 
     function _verifyProof(bytes memory publicValues, bytes calldata proof) internal view {
+        if (proof.length < 4 || bytes4(proof[:4]) != SP1_VERIFIER_SELECTOR) {
+            revert ProofVerificationFailed();
+        }
         bytes memory callData =
             abi.encodeCall(ISP1Verifier.verifyProof, (PROGRAM_VKEY, publicValues, proof));
         address verifier = SP1_VERIFIER;

@@ -101,6 +101,12 @@ The Ethereum-mainnet deployment script is pinned to the SP1 Groth16 gateway:
 0x397A5f7f3dBd538f23DE225B51f532c34448dA9B
 ```
 
+The settlement contract additionally pins the SP1 v6.1.0 Groth16 verifier hash
+prefix `0x4388a21c`. The complete verifier-key hash is
+`0x4388a21c687fdd5f218d7e3d13190cac4c5355818d3605fd5fb811df468ee696`.
+Proofs for every other SP1 circuit version or proof system fail before the
+gateway call.
+
 The optional fork test checks that address has code on chain ID 1 and accepts
 the historical parent-guest proof through
 `verifyProof(bytes32,bytes,bytes)`. The proof's program identity, request,

@@ -26,7 +26,7 @@ contract EthXmrIntentSwapTest is Test {
     uint32 internal constant WINDOW = 1 hours;
     bytes32 internal constant VKEY = bytes32(uint256(0x1234));
     bytes32 internal constant TXID = bytes32(uint256(0x9876));
-    bytes internal constant PROOF = hex"deadbeef";
+    bytes internal constant PROOF = hex"4388a21cdeadbeef";
 
     MockSP1Verifier internal verifier;
     EthXmrIntentSwap internal swapContract;
@@ -67,6 +67,7 @@ contract EthXmrIntentSwapTest is Test {
 
     function testDeploymentConstantsAndValidation() public {
         assertEq(swapContract.SP1_VERIFIER(), address(verifier));
+        assertEq(swapContract.SP1_VERIFIER_SELECTOR(), bytes4(0x4388a21c));
         assertEq(swapContract.PROGRAM_VKEY(), VKEY);
         assertEq(swapContract.BOND_BPS(), BOND_BPS);
         assertEq(swapContract.AUCTION_SECONDS(), AUCTION_SECONDS);
@@ -95,7 +96,7 @@ contract EthXmrIntentSwapTest is Test {
         // and jumping directly to the packed leader update. Any compiler or
         // optimizer drift requires re-disassembly and gas re-derivation.
         bytes memory expected =
-            hex"5a620186a081106104f257505f808061049b9695948194612710f15090918561042456";
+            hex"5a620186a0811061053757505f80806104e09695948194612710f15090918561046956";
         bytes memory runtime = address(swapContract).code;
         uint256 matches;
         for (uint256 i = 0; i + expected.length <= runtime.length; ++i) {
@@ -477,6 +478,33 @@ contract EthXmrIntentSwapTest is Test {
         staticTarget.settle(staticId, TXID, PROOF);
         assertEq(mutating.touched(), 0);
         assertEq(staticTarget.getSwap(staticId).bestSolver, solver);
+    }
+
+    function testSettlementRejectsWrongOrShortVerifierSelectorBeforeGatewayCall() public {
+        (bytes32 swapId, EthXmrIntentSwap.LiveSwap memory live) = _createAndBid(2 ether, solver);
+        bytes memory publicValues = abi.encode(
+            swapId,
+            recipient,
+            live.bestXmrAmount,
+            live.minPaymentHeight,
+            live.randomxDifficulty,
+            TXID
+        );
+        bytes memory wrongSelectorProof = hex"5a093a2fdeadbeef";
+        verifier.configure(VKEY, publicValues, wrongSelectorProof);
+        vm.warp(live.auctionEndTimestamp);
+
+        // The mock verifier would accept this exact proof if it were called.
+        vm.expectRevert(EthXmrIntentSwap.ProofVerificationFailed.selector);
+        swapContract.settle(swapId, TXID, wrongSelectorProof);
+
+        bytes memory shortProof = hex"4388a2";
+        verifier.configure(VKEY, publicValues, shortProof);
+        vm.expectRevert(EthXmrIntentSwap.ProofVerificationFailed.selector);
+        swapContract.settle(swapId, TXID, shortProof);
+
+        assertFalse(swapContract.usedTxid(TXID));
+        assertEq(swapContract.getSwap(swapId).bestSolver, solver);
     }
 
     function testVerifierReturnDataIsNeverCopiedAndLargeRevertIsNormalized() public {
