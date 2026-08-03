@@ -65,9 +65,14 @@ Monero commit:
 25baaafad81a6e202a0cb5ee6df0b2c9b8a6ec64
 ```
 
-Tests include a canonical transaction ID for the supported RingCT type, an
-official v2 miner transaction, official tree-hash vectors, and a real version-16
-mainnet hashing blob. Unsupported versions and encodings fail closed.
+Tests include four payment vectors generated with that revision's C++ APIs for
+standard/subaddress and primary/additional transaction-key selection. Each
+vector pins the serialized prefix and RingCT base, complete transaction ID,
+`OutProofV2` tuple, derivation, amount key and mask, encrypted and clear amount,
+commitment mask, output key, view tag, and commitment. The corpus also includes
+a canonical transaction ID for the supported RingCT type, the complete 32-byte
+ID of an official v2 miner transaction, official tree-hash vectors, and a real
+version-16 mainnet hashing blob. Unsupported versions and encodings fail closed.
 
 ## Solidity inputs
 

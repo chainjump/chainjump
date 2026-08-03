@@ -610,6 +610,10 @@ impl<'a> Cursor<'a> {
 }
 
 #[cfg(test)]
+#[path = "monero_vectors.rs"]
+mod vectors;
+
+#[cfg(test)]
 mod tests {
     use super::{
         decode_mainnet_address, keccak256, link_id, parse_hashing_blob, pruned_transaction_id,
@@ -718,8 +722,8 @@ mod tests {
     #[test]
     fn pinned_monero_v2_coinbase_fixture_parses_and_hashes() {
         // Pinned Monero commit 25baaafa, tests/data/txs/
-        // v2_coinbase_tx_7f88a52a.bin. The upstream fixture name carries the
-        // first four bytes of its expected transaction hash.
+        // v2_coinbase_tx_7f88a52a.bin. The name carries the first four bytes;
+        // the full value below is from upstream `get_transaction_hash`.
         let blob = hex::decode(concat!(
             "02fc8db70101ffc08db7010180bde2a1c911031f214b304e74e9fe437ccd1f62b4777b204dea7a",
             "fdf844420dc5214971ef8d6cf334017543af4f79becc9e3d8701bfc6c405696a52d60332692703",
@@ -728,6 +732,9 @@ mod tests {
         .unwrap();
         let (txid, height) = verify_miner_transaction(&blob).unwrap();
         assert_eq!(height, 3_000_000);
-        assert_eq!(&hex::encode(txid)[..8], "7f88a52a");
+        assert_eq!(
+            hex::encode(txid),
+            "7f88a52afdab303ddb9d444cb5b53adb5a12c63a82e898a9d2db9f76dd1127f6"
+        );
     }
 }
