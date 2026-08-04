@@ -2,8 +2,7 @@
 pragma solidity 0.8.35;
 
 import { Test } from "forge-std/Test.sol";
-import { EthXmrIntentSwap } from "../src/EthXmrIntentSwap.sol";
-import { ISP1Verifier } from "../src/interfaces/ISP1Verifier.sol";
+import { EthXmrIntentSwap, ISP1Verifier } from "../src/EthXmrIntentSwap.sol";
 
 /// @notice Optional read-only Ethereum-mainnet integration test for the
 ///         historical Chainjump proof retained under `evidence/network-proof`.
@@ -46,7 +45,7 @@ contract SP1GatewayForkTest is Test {
         bytes32 derivedSwapId =
             swap.createIntent{ value: principal }(recipient, 4_200_000_000, 3_123_456, 1, 3_600);
 
-        uint256 bond = swap.solverBond(principal);
+        uint256 bond = (principal * swap.BOND_BPS()) / 10_000;
         vm.deal(winner, bond);
         vm.prank(winner);
         swap.placeBid{ value: bond }(derivedSwapId, 4_200_000_000);
@@ -79,11 +78,11 @@ contract SP1GatewayForkTest is Test {
     function _copyLiveSwapStorage(EthXmrIntentSwap swap, bytes32 sourceSwapId, bytes32 targetSwapId)
         internal
     {
-        // `_liveSwaps` is storage slot 1. Its struct spans six slots, while the
+        // `_liveSwaps` is storage slot 1. Its struct spans seven slots, while the
         // 95-byte long-form recipient occupies three slots at keccak(slot + 1).
         uint256 sourceBase = uint256(keccak256(abi.encode(sourceSwapId, uint256(1))));
         uint256 targetBase = uint256(keccak256(abi.encode(targetSwapId, uint256(1))));
-        for (uint256 i = 0; i < 6; ++i) {
+        for (uint256 i = 0; i < 7; ++i) {
             vm.store(
                 address(swap),
                 bytes32(targetBase + i),

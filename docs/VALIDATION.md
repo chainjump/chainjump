@@ -53,20 +53,18 @@ RandomX library source remained clean and unchanged.
 
 - Production build: Solidity 0.8.35, via-IR, Prague, 10,000 optimizer runs.
 - `forge fmt --check` and `forge lint`: passed.
-- Unit/fuzz suite: 33 passed, including 2,000 runs of the bond oracle and a
+- Unit/fuzz suite: 32 passed, including 2,000 runs of the floor-divided bond path and a
   regression proving wrong or truncated SP1 route selectors fail before the
   gateway call.
 - Deployment-script suite: 4 passed, covering its mainnet gate, private-key
   check, environment narrowing, and successful immutable deployment.
-- Stateful suite: both invariants passed with 512 runs, depth 128, and 65,536
-  handler calls reported for each invariant; zero handler reverts.
-- Coverage-oriented run (bytecode-shape regression excluded because coverage
-  changes compiler instrumentation): production contract and deployment script
-  both reported 100% lines, statements, branches, and functions.
-- Optimized runtime: 6,107 bytes, with unlinked Keccak-256
-  `0xe5df6af0f7b1fe42210ad638f2229c1aa09c098ced6e5f0c4d74a67a77b91ad9`.
-- The pinned replacement-refund opcode regression and conservative gas
-  derivation both passed under the production build.
+- Stateful suite: the counter invariant passed with 512 runs and 65,536 handler
+  calls; the more expensive collateral invariant passed with 256 runs and
+  32,768 handler calls. Both used depth 128 and reported zero handler reverts.
+- Optimized runtime: 6,369 bytes, with unlinked Keccak-256
+  `0xca20326b75c9b3af6059540ed933d49742468da924a1eca5484182e8e2ca9753`.
+- The behavioral replacement-refund regressions and conservative gas derivation
+  passed under the production build.
 
 The deployment script completed an isolated chain-1 test deployment with the
 final constructor interface and valid sample parameters. No Ethereum

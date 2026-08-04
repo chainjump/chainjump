@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.35;
 
-import { EthXmrIntentSwap } from "../../src/EthXmrIntentSwap.sol";
-import { ISP1Verifier } from "../../src/interfaces/ISP1Verifier.sol";
+import { EthXmrIntentSwap, ISP1Verifier } from "../../src/EthXmrIntentSwap.sol";
 
 contract MockSP1Verifier is ISP1Verifier {
     bytes32 public expectedVKey;

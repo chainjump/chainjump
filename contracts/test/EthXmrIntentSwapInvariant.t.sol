@@ -49,12 +49,11 @@ contract SwapHandler is Test {
         bytes32 swapId = _ids[idSeed % _ids.length];
         try target.getSwap(swapId) returns (EthXmrIntentSwap.LiveSwap memory live) {
             if (live.bestXmrAmount == type(uint64).max) return;
-            // forge-lint: disable-next-line(block-timestamp)
             if (block.timestamp >= live.auctionEndTimestamp) return;
             uint64 room = type(uint64).max - live.bestXmrAmount;
             uint64 increment = uint64(bound(incrementSeed, 1, room > 10_000 ? 10_000 : room));
             uint64 quote = live.bestXmrAmount + increment;
-            uint256 bond = target.solverBond(live.ethPrincipal);
+            uint256 bond = (live.ethPrincipal * target.BOND_BPS()) / 10_000;
             vm.prank(_actor(actorSeed));
             target.placeBid{ value: bond }(swapId, quote);
         } catch { }
@@ -65,9 +64,7 @@ contract SwapHandler is Test {
         bytes32 swapId = _ids[idSeed % _ids.length];
         try target.getSwap(swapId) returns (EthXmrIntentSwap.LiveSwap memory live) {
             bool noWinner = live.bestSolver == address(0);
-            // forge-lint: disable-next-line(block-timestamp)
             bool beforeAuctionEnd = block.timestamp < live.auctionEndTimestamp;
-            // forge-lint: disable-next-line(block-timestamp)
             bool atOrAfterDeadline = block.timestamp >= live.deadlineTimestamp;
             if (noWinner || beforeAuctionEnd || atOrAfterDeadline) return;
             bytes32 txid = keccak256(abi.encode(++_settlementNonce, swapId));
@@ -93,10 +90,8 @@ contract SwapHandler is Test {
         bytes32 swapId = _ids[idSeed % _ids.length];
         try target.getSwap(swapId) returns (EthXmrIntentSwap.LiveSwap memory live) {
             if (live.bestSolver == address(0)) {
-                // forge-lint: disable-next-line(block-timestamp)
                 if (block.timestamp < live.auctionEndTimestamp) return;
             } else {
-                // forge-lint: disable-next-line(block-timestamp)
                 if (block.timestamp < live.deadlineTimestamp) return;
             }
 
@@ -145,7 +140,7 @@ contract EthXmrIntentSwapInvariantTest is StdInvariant, Test {
             ) {
                 liabilities += live.ethPrincipal;
                 if (live.bestSolver != address(0)) {
-                    liabilities += swapContract.solverBond(live.ethPrincipal);
+                    liabilities += (live.ethPrincipal * swapContract.BOND_BPS()) / 10_000;
                 }
             } catch { }
         }

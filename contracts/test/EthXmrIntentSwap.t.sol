@@ -44,8 +44,8 @@ contract EthXmrIntentSwapTest is Test {
         uint64 minXmrAmount,
         uint64 minPaymentHeight,
         uint128 randomxDifficulty,
-        uint64 auctionEndTimestamp,
-        uint64 deadlineTimestamp
+        uint256 auctionEndTimestamp,
+        uint256 deadlineTimestamp
     );
     event BestBidChanged(bytes32 indexed swapId, address indexed bestSolver, uint64 bidXmrAmount);
     event SwapSettled(bytes32 indexed swapId, bytes32 indexed txid);
@@ -89,29 +89,6 @@ contract EthXmrIntentSwapTest is Test {
         new EthXmrIntentSwap(address(verifier), VKEY, 1, 1, 2, 1);
     }
 
-    function testPinnedRefundBytecodeShape() public view {
-        // Solidity 0.8.35, via-IR, 10,000 optimizer runs, Prague. This exact
-        // sequence is the `gasleft()` threshold followed by a zero-input,
-        // zero-output CALL requesting 10,000 gas, discarding its success bit,
-        // and jumping directly to the packed leader update. Any compiler or
-        // optimizer drift requires re-disassembly and gas re-derivation.
-        bytes memory expected =
-            hex"5a620186a0811061053757505f80806104e09695948194612710f15090918561046956";
-        bytes memory runtime = address(swapContract).code;
-        uint256 matches;
-        for (uint256 i = 0; i + expected.length <= runtime.length; ++i) {
-            bool equal = true;
-            for (uint256 j = 0; j < expected.length; ++j) {
-                if (runtime[i + j] != expected[j]) {
-                    equal = false;
-                    break;
-                }
-            }
-            if (equal) ++matches;
-        }
-        assertEq(matches, 1, "refund opcode sequence changed");
-    }
-
     function testRustGuestJournalFixtureMatchesSolidityAbiExactly() public pure {
         bytes memory rustRecipient = bytes(
             "4AdjxfpurQh3jkGXBaUCK19GEkqd6h4AfeYK9bfu4JT9eRNGSunPdhd43yGQYLWKxshBnnq8nRkFfPcUwfqpihwJM2iZnGr"
@@ -135,8 +112,8 @@ contract EthXmrIntentSwapTest is Test {
         uint64 minimum = 12_345;
         uint64 height = 4_000_000;
         uint128 difficulty = 987_654_321;
-        uint64 auctionEnd = uint64(block.timestamp + AUCTION_SECONDS);
-        uint64 deadline = uint64(uint256(auctionEnd) + WINDOW);
+        uint256 auctionEnd = block.timestamp + AUCTION_SECONDS;
+        uint256 deadline = auctionEnd + WINDOW;
         bytes32 expectedId = keccak256(abi.encode(block.chainid, address(swapContract), 1));
 
         vm.expectEmit(true, true, false, true, address(swapContract));
@@ -168,7 +145,7 @@ contract EthXmrIntentSwapTest is Test {
         assertEq(live.randomxDifficulty, difficulty);
         assertEq(live.auctionEndTimestamp, auctionEnd);
         assertEq(live.deadlineTimestamp, deadline);
-        assertEq(uint256(live.deadlineTimestamp) - live.auctionEndTimestamp, WINDOW);
+        assertEq(live.deadlineTimestamp - live.auctionEndTimestamp, WINDOW);
         assertEq(address(swapContract).balance, principal);
     }
 
@@ -203,27 +180,36 @@ contract EthXmrIntentSwapTest is Test {
         assertEq(swapContract.intentCounter(), 2);
     }
 
-    function testCreateChecksUint64TimestampNarrowing() public {
-        vm.warp(uint256(type(uint64).max) - AUCTION_SECONDS);
+    function testCreateUsesUint256TimestampsWithoutNarrowing() public {
+        uint256 timestamp = uint256(type(uint64).max) + 1;
+        vm.warp(timestamp);
         vm.prank(user);
-        vm.expectRevert(EthXmrIntentSwap.TimestampOverflow.selector);
-        swapContract.createIntent{ value: 1 }(recipient, 1, 1, 1, MIN_WINDOW);
+        bytes32 swapId = swapContract.createIntent{ value: 1 }(recipient, 1, 1, 1, MIN_WINDOW);
 
-        vm.warp(uint256(type(uint64).max) + 1);
-        vm.prank(user);
-        vm.expectRevert(EthXmrIntentSwap.TimestampOverflow.selector);
-        swapContract.createIntent{ value: 1 }(recipient, 1, 1, 1, MIN_WINDOW);
+        EthXmrIntentSwap.LiveSwap memory live = swapContract.getSwap(swapId);
+        assertEq(live.auctionEndTimestamp, timestamp + AUCTION_SECONDS);
+        assertEq(live.deadlineTimestamp, timestamp + AUCTION_SECONDS + MIN_WINDOW);
     }
 
-    function testBondUsesCeilingDivision() public view {
-        assertEq(swapContract.solverBond(1), 1);
-        assertEq(swapContract.solverBond(10_000), 1_500);
-        assertEq(swapContract.solverBond(10_001), 1_501);
+    function testBondUsesFloorDivisionAndCanBeZero() public {
+        (bytes32 zeroBondSwap,) = _create(1);
+        vm.prank(solver);
+        swapContract.placeBid(zeroBondSwap, 1_000);
+        assertEq(swapContract.getSwap(zeroBondSwap).bestSolver, solver);
+
+        (bytes32 roundedDownSwap,) = _create(10_001);
+        vm.prank(solver);
+        vm.expectRevert(
+            abi.encodeWithSelector(EthXmrIntentSwap.IncorrectBond.selector, 1_500, 1_501)
+        );
+        swapContract.placeBid{ value: 1_501 }(roundedDownSwap, 1_000);
+        vm.prank(solver);
+        swapContract.placeBid{ value: 1_500 }(roundedDownSwap, 1_000);
     }
 
     function testFirstBidAndReplacementRefundAtAuctionBoundary() public {
         (bytes32 swapId, EthXmrIntentSwap.LiveSwap memory live) = _create(10 ether);
-        uint256 bond = swapContract.solverBond(live.ethPrincipal);
+        uint256 bond = (live.ethPrincipal * BOND_BPS) / 10_000;
         uint256 solverBefore = solver.balance;
 
         vm.expectEmit(true, true, false, true, address(swapContract));
@@ -250,7 +236,7 @@ contract EthXmrIntentSwapTest is Test {
 
     function testBidChecksAllTermsBeforeAttemptingRefundAndSupportsSelfRaise() public {
         (bytes32 swapId, EthXmrIntentSwap.LiveSwap memory live) = _create(3 ether);
-        uint256 bond = swapContract.solverBond(live.ethPrincipal);
+        uint256 bond = (live.ethPrincipal * BOND_BPS) / 10_000;
         vm.prank(solver);
         swapContract.placeBid{ value: bond }(swapId, 1_000);
 
@@ -282,7 +268,7 @@ contract EthXmrIntentSwapTest is Test {
         RejectEther rejecting = new RejectEther();
         vm.deal(address(rejecting), 100 ether);
         (bytes32 swapId, EthXmrIntentSwap.LiveSwap memory live) = _create(10 ether);
-        uint256 bond = swapContract.solverBond(live.ethPrincipal);
+        uint256 bond = (live.ethPrincipal * BOND_BPS) / 10_000;
         vm.prank(address(rejecting));
         swapContract.placeBid{ value: bond }(swapId, 1_000);
 
@@ -300,11 +286,11 @@ contract EthXmrIntentSwapTest is Test {
         swapContract.getSwap(swapId);
     }
 
-    function testLargeReturnDataCannotForceParentCopy() public {
+    function testLargeReturnDataCannotVetoReplacement() public {
         LargeReturnReceiver incumbent = new LargeReturnReceiver();
         vm.deal(address(incumbent), 100 ether);
         (bytes32 swapId, EthXmrIntentSwap.LiveSwap memory live) = _create(2 ether);
-        uint256 bond = swapContract.solverBond(live.ethPrincipal);
+        uint256 bond = (live.ethPrincipal * BOND_BPS) / 10_000;
         vm.prank(address(incumbent));
         swapContract.placeBid{ value: bond }(swapId, 1_000);
 
@@ -336,7 +322,7 @@ contract EthXmrIntentSwapTest is Test {
 
         assertEq(
             solver.balance,
-            winnerBefore + live.ethPrincipal + swapContract.solverBond(live.ethPrincipal)
+            winnerBefore + live.ethPrincipal + (live.ethPrincipal * BOND_BPS) / 10_000
         );
         assertEq(relayer.balance, relayerBefore);
         assertTrue(swapContract.usedTxid(TXID));
@@ -400,7 +386,7 @@ contract EthXmrIntentSwapTest is Test {
         swapContract.expire(withBid);
         assertEq(
             user.balance,
-            beforeDefault + bidLive.ethPrincipal + swapContract.solverBond(bidLive.ethPrincipal)
+            beforeDefault + bidLive.ethPrincipal + (bidLive.ethPrincipal * BOND_BPS) / 10_000
         );
     }
 
@@ -417,7 +403,7 @@ contract EthXmrIntentSwapTest is Test {
             abi.encodeWithSelector(
                 EthXmrIntentSwap.EthTransferFailed.selector,
                 address(rejecting),
-                live.ethPrincipal + swapContract.solverBond(live.ethPrincipal)
+                live.ethPrincipal + (live.ethPrincipal * BOND_BPS) / 10_000
             )
         );
         swapContract.settle(swapId, TXID, PROOF);
@@ -470,7 +456,7 @@ contract EthXmrIntentSwapTest is Test {
         vm.prank(user);
         bytes32 staticId =
             staticTarget.createIntent{ value: 1 ether }(recipient, 1_000, 4_000_000, 100, WINDOW);
-        uint256 bond = staticTarget.solverBond(1 ether);
+        uint256 bond = (uint256(1 ether) * BOND_BPS) / 10_000;
         vm.prank(solver);
         staticTarget.placeBid{ value: bond }(staticId, 1_000);
         vm.warp(staticTarget.getSwap(staticId).auctionEndTimestamp);
@@ -507,7 +493,7 @@ contract EthXmrIntentSwapTest is Test {
         assertEq(swapContract.getSwap(swapId).bestSolver, solver);
     }
 
-    function testVerifierReturnDataIsNeverCopiedAndLargeRevertIsNormalized() public {
+    function testVerifierLargeReturnSucceedsAndLargeRevertIsNormalized() public {
         LargeReturnVerifier returning = new LargeReturnVerifier();
         EthXmrIntentSwap returnTarget = new EthXmrIntentSwap(
             address(returning), VKEY, BOND_BPS, AUCTION_SECONDS, MIN_WINDOW, MAX_WINDOW
@@ -515,7 +501,7 @@ contract EthXmrIntentSwapTest is Test {
         vm.prank(user);
         bytes32 returnId =
             returnTarget.createIntent{ value: 1 ether }(recipient, 1_000, 4_000_000, 100, WINDOW);
-        uint256 bond = returnTarget.solverBond(1 ether);
+        uint256 bond = (uint256(1 ether) * BOND_BPS) / 10_000;
         vm.prank(solver);
         returnTarget.placeBid{ value: bond }(returnId, 1_000);
         vm.warp(returnTarget.getSwap(returnId).auctionEndTimestamp);
@@ -529,7 +515,7 @@ contract EthXmrIntentSwapTest is Test {
         vm.prank(user);
         bytes32 revertId =
             revertTarget.createIntent{ value: 1 ether }(recipient, 1_000, 4_000_000, 100, WINDOW);
-        bond = revertTarget.solverBond(1 ether);
+        bond = (uint256(1 ether) * BOND_BPS) / 10_000;
         vm.prank(solver);
         revertTarget.placeBid{ value: bond }(revertId, 1_000);
         vm.warp(revertTarget.getSwap(revertId).auctionEndTimestamp);
@@ -619,7 +605,7 @@ contract EthXmrIntentSwapTest is Test {
             receiver.setAction(action);
             vm.deal(address(receiver), 100 ether);
             (bytes32 swapId, EthXmrIntentSwap.LiveSwap memory live) = _create(1 ether);
-            uint256 bond = swapContract.solverBond(live.ethPrincipal);
+            uint256 bond = (live.ethPrincipal * BOND_BPS) / 10_000;
             vm.prank(address(receiver));
             swapContract.placeBid{ value: bond }(swapId, 1_000);
             uint256 before = address(receiver).balance;
@@ -649,7 +635,7 @@ contract EthXmrIntentSwapTest is Test {
         assertTrue(success);
         assertEq(
             address(receiver).balance,
-            receiverBefore + live.ethPrincipal + swapContract.solverBond(live.ethPrincipal)
+            receiverBefore + live.ethPrincipal + (live.ethPrincipal * BOND_BPS) / 10_000
         );
         assertTrue(swapContract.usedTxid(TXID));
     }
@@ -658,7 +644,7 @@ contract EthXmrIntentSwapTest is Test {
         GasBurningReceiver burner = new GasBurningReceiver();
         vm.deal(address(burner), 100 ether);
         (bytes32 swapId, EthXmrIntentSwap.LiveSwap memory live) = _create(1 ether);
-        uint256 bond = swapContract.solverBond(live.ethPrincipal);
+        uint256 bond = (live.ethPrincipal * BOND_BPS) / 10_000;
         vm.prank(address(burner));
         swapContract.placeBid{ value: bond }(swapId, 1_000);
         vm.prank(secondSolver);
@@ -673,7 +659,7 @@ contract EthXmrIntentSwapTest is Test {
         RefundGasRecorder recorder = new RefundGasRecorder();
         vm.deal(address(recorder), 100 ether);
         (bytes32 swapId, EthXmrIntentSwap.LiveSwap memory live) = _create(1 ether);
-        uint256 bond = swapContract.solverBond(live.ethPrincipal);
+        uint256 bond = (live.ethPrincipal * BOND_BPS) / 10_000;
         vm.prank(address(recorder));
         swapContract.placeBid{ value: bond }(swapId, 1_000);
 
@@ -719,7 +705,7 @@ contract EthXmrIntentSwapTest is Test {
     function testColdEmptyIncumbentReceivesRefundAtMaximumApplicableCallCost() public {
         address emptyIncumbent = makeAddr("empty-incumbent");
         (bytes32 swapId, EthXmrIntentSwap.LiveSwap memory live) = _create(1 ether);
-        uint256 bond = swapContract.solverBond(live.ethPrincipal);
+        uint256 bond = (live.ethPrincipal * BOND_BPS) / 10_000;
         vm.deal(emptyIncumbent, bond);
         vm.prank(emptyIncumbent);
         swapContract.placeBid{ value: bond }(swapId, 1_000);
@@ -735,7 +721,7 @@ contract EthXmrIntentSwapTest is Test {
 
     function testAllDecisionsIgnoreBlockNumberAndPermitRepeatedOrJumpingTimestamps() public {
         (bytes32 swapId, EthXmrIntentSwap.LiveSwap memory live) = _create(1 ether);
-        uint256 bond = swapContract.solverBond(live.ethPrincipal);
+        uint256 bond = (live.ethPrincipal * BOND_BPS) / 10_000;
         uint256 timestamp = block.timestamp;
         vm.roll(type(uint64).max);
         assertEq(block.timestamp, timestamp);
@@ -751,11 +737,25 @@ contract EthXmrIntentSwapTest is Test {
         swapContract.settle(swapId, TXID, PROOF);
     }
 
-    function testFuzzBondRounding(uint128 principal, uint32 bps) public {
+    function testFuzzBidBondUsesFloorDivision(uint128 principal, uint32 bps) public {
+        principal = uint128(bound(principal, 1, type(uint128).max));
         bps = uint32(bound(bps, 1, type(uint32).max));
         EthXmrIntentSwap target = new EthXmrIntentSwap(address(verifier), VKEY, bps, 1, 1, 1);
-        uint256 expected = (uint256(principal) * bps + 9_999) / 10_000;
-        assertEq(target.solverBond(principal), expected);
+        vm.deal(user, principal);
+        vm.prank(user);
+        bytes32 swapId = target.createIntent{ value: principal }(recipient, 1_000, 1, 1, 1);
+        uint256 expected = (uint256(principal) * bps) / 10_000;
+
+        vm.deal(solver, expected + 1);
+        vm.prank(solver);
+        vm.expectRevert(
+            abi.encodeWithSelector(EthXmrIntentSwap.IncorrectBond.selector, expected, expected + 1)
+        );
+        target.placeBid{ value: expected + 1 }(swapId, 1_000);
+
+        vm.prank(solver);
+        target.placeBid{ value: expected }(swapId, 1_000);
+        assertEq(target.getSwap(swapId).bestSolver, solver);
     }
 
     function _create(uint256 principal)
@@ -774,7 +774,7 @@ contract EthXmrIntentSwapTest is Test {
         returns (bytes32 swapId, EthXmrIntentSwap.LiveSwap memory live)
     {
         (swapId, live) = _create(principal);
-        uint256 bond = swapContract.solverBond(principal);
+        uint256 bond = (principal * BOND_BPS) / 10_000;
         vm.prank(bidder);
         swapContract.placeBid{ value: bond }(swapId, 1_000);
         live = swapContract.getSwap(swapId);

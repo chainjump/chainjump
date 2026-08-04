@@ -44,15 +44,17 @@ settlement_window_seconds   elapsed EVM timestamp seconds
 eth_principal       msg.value, in wei
 ```
 
-The contract requires a 95-byte `recipient_address` and positive `eth_principal`, `min_xmr_amount`, `min_payment_height`, and `randomx_difficulty`. It requires `MIN_SETTLEMENT_WINDOW_SECONDS <= settlement_window_seconds <= MAX_SETTLEMENT_WINDOW_SECONDS`. The XMR amount and height fit `uint64`, difficulty fits `uint128`, and the settlement window in seconds fits `uint32`. The later `deadline_timestamp` must fit `uint64`; because the settlement window is positive, that bound also proves that `auction_end_timestamp` fits. Solidity's checked arithmetic applies to the direct bond, counter, payout, and timestamp calculations. The guest, rather than Solidity, validates the address checksum and network prefix.
+The contract requires a 95-byte `recipient_address` and positive `eth_principal`, `min_xmr_amount`, `min_payment_height`, and `randomx_difficulty`. It requires `MIN_SETTLEMENT_WINDOW_SECONDS <= settlement_window_seconds <= MAX_SETTLEMENT_WINDOW_SECONDS`. The XMR amount and height fit `uint64`, difficulty fits `uint128`, and the settlement window in seconds fits `uint32`. The auction-end and deadline timestamps are `uint256`. Solidity's checked arithmetic applies to the direct bond, counter, payout, and timestamp calculations. The guest, rather than Solidity, validates the address checksum and network prefix.
+
+The XMR amount and height use `uint64` because Monero represents those domains as unsigned 64-bit values and the Rust predicate processes them as `u64`. Matching the domains avoids a second guest-side range check or a wider integer representation. The auction and deadline never enter the Rust guest, so they use the EVM's native `uint256` without narrowing. Standard ABI fields occupy 32-byte slots regardless of the integer width.
 
 The solver bond is native ETH and is not another user parameter:
 
 ```text
-solver_bond = ceil(eth_principal * BOND_BPS / 10_000)
+solver_bond = eth_principal * BOND_BPS / 10_000
 ```
 
-`BOND_BPS` is one positive immutable deployment-wide percentage. The contract evaluates the formula directly with Solidity's checked arithmetic. Positive `eth_principal` and `BOND_BPS` make the ceiling at least one, so no separate zero-bond check is required.
+`BOND_BPS` is one positive immutable deployment-wide percentage. The contract evaluates the multiplication and floor division directly with Solidity's checked arithmetic wherever the bond is needed. A sufficiently small principal can therefore produce a zero bond.
 
 At signing time, a conforming browser obtains the current Monero tip from several independent endpoints and sets `min_payment_height` to one greater than the highest observed tip block height. The user signs and explicitly approves that exact integer; the UI does not offer a lower or manually overridden value. This client rule is security-relevant but cannot be verified by the EVM contract. Solvers compare the signed floor with their own current Monero view before bidding and reject a stale or excessive value.
 
@@ -110,9 +112,9 @@ LiveSwap {
 }
 ```
 
-`auction_end_timestamp` and `deadline_timestamp` are `uint64` EVM timestamp-second values. The corresponding `IntentCreated` event fields are also `uint64`. Creation performs timestamp additions in `uint256`, requires the later deadline to be at most `type(uint64).max`, and only then narrows both values for storage and emission.
+`auction_end_timestamp` and `deadline_timestamp` are `uint256` EVM timestamp-second values. The corresponding `IntentCreated` event fields are also `uint256`, and creation stores the checked timestamp additions directly without narrowing.
 
-`solver_bond` is not stored: `eth_principal` and immutable `BOND_BPS` determine it whenever needed.
+`solver_bond` is neither stored nor exposed through a helper function: each bond use directly multiplies `eth_principal` by immutable `BOND_BPS` and divides by 10,000.
 
 The mapping key is `swap_id`; the ID is not duplicated in the record. Creation initializes:
 
@@ -207,7 +209,7 @@ used_txid[txid] == false
 valid proof for the exact contract-reconstructed public values
 ```
 
-After proof verification, the contract caches `best_solver`, `eth_principal`, and `solver_bond`, applies the state transition, and then requires the direct transfer to succeed:
+After proof verification, the contract caches `best_solver` and `eth_principal`, computes the payout with the direct bond expression, applies the state transition, and then requires the direct transfer to succeed:
 
 ```text
 used_txid[txid] = true
@@ -231,7 +233,7 @@ expire(swap_id):
         require block.timestamp >= auction_end_timestamp
     else:
         require block.timestamp >= deadline_timestamp
-        payout += solver_bond(eth_principal)
+        payout += eth_principal * BOND_BPS / 10_000
     delete swap
     emit SwapExpired(swap_id)
     send_eth_exact(cached_user, payout)
@@ -248,7 +250,7 @@ settlement valid while:  auction_end_timestamp <= block.timestamp < deadline_tim
 default valid starting: block.timestamp >= deadline_timestamp
 ```
 
-There is no overlap or uncovered timestamp between settlement and winner-default expiration. All timestamp derivation and narrowing use checked arithmetic. The verifier is immutable and called with `staticcall`.
+There is no overlap or uncovered timestamp between settlement and winner-default expiration. All timestamp derivation uses checked arithmetic. The verifier is immutable and called with `staticcall`.
 
 ### 4.5 Direct ETH transfers
 
@@ -263,11 +265,11 @@ old_solver = swap.best_solver
 
 if old_solver != address(0):
     require gasleft() >= MIN_GAS_BEFORE_REFUND
-    (bool refunded, ) = payable(old_solver).call{
+    payable(old_solver).call{
         value: solver_bond,
         gas: BID_REFUND_GAS
     }("")
-    ignore refunded; do not copy return data
+    ignore the call result
 
 swap.best_solver = msg.sender
 swap.best_xmr_amount = bid_xmr_amount
@@ -284,7 +286,7 @@ The caller must not be able to make the refund fail by starving the parent call.
 2. enough remaining gas that EIP-150's all-but-one-64th rule cannot reduce the requested `BID_REFUND_GAS` allowance; and
 3. after worst-case consumption of the refund allowance and any value-transfer stipend or compiler-generated return-data handling in the pinned bytecode, enough gas for both storage writes, the event, the `nonReentrant` cleanup, and the fixed return path.
 
-The threshold is not estimated per transaction or supplied by a user. It is a constant derived from and tested against the exact deployed compiler output. A compiler, optimizer, bytecode, supported recipient-account state, or EVM gas-schedule change requires re-derivation and a new compatible deployment. The high-level `(bool refunded, ) = payable(old_solver).call{...}("")` form must discard rather than allocate or copy adversarial return data; deployment review inspects the generated bytecode for this property.
+The threshold is not estimated per transaction or supplied by a user. It is a constant derived from the deployed compiler output. A compiler, optimizer, bytecode, supported recipient-account state, or EVM gas-schedule change requires re-derivation and a new compatible deployment. The high-level `payable(old_solver).call{...}("")` form collects return data even though Solidity discards the call result; `BID_REFUND_GAS` bounds how much data the recipient can construct, and the threshold reserves the corresponding parent-side copy cost. Deployment review inspects the generated bytecode for this property.
 
 The atomic outcomes are:
 
@@ -706,7 +708,7 @@ Before deployment, differential tests against the pinned Monero and official Ran
 - exact standard-ABI public values, including the dynamic 95-byte recipient field;
 - mismatch rejection for every public field;
 - same-`txid` settlement races;
-- direct checked `BOND_BPS` ceiling arithmetic over representative and fuzzed principal/rate values, settlement-window-seconds minimum/maximum boundaries, `deadline_timestamp - auction_end_timestamp == settlement_window_seconds`, `uint64` timestamp bounds and narrowing, nonexistent/deleted swap rejection, exact bidder `msg.value`, and uniform self-raises;
+- direct checked `BOND_BPS` floor arithmetic over representative and fuzzed principal/rate values, including a zero result, settlement-window-seconds minimum/maximum boundaries, `deadline_timestamp - auction_end_timestamp == settlement_window_seconds`, `uint256` timestamps above the `uint64` range, nonexistent/deleted swap rejection, exact bidder `msg.value`, and uniform self-raises;
 - timestamp boundaries in which bids are accepted below and rejected at `auction_end_timestamp`; settlement is rejected below auction end, accepted exactly at auction end and immediately below the deadline, and rejected exactly at the deadline; no-bid expiration is accepted exactly at auction end; and winner-default expiration is rejected below and accepted exactly at the deadline;
 - permitted repeated or jumping EVM timestamps, delayed block production, and proof that every auction, settlement, and expiration decision is independent of `block.number`;
 - solver-client preflight rejection of malformed addresses, wrong-network prefixes, unsupported or infeasible amounts and heights, and difficulty/window-in-seconds combinations that do not admit the solver's settlement strategy;

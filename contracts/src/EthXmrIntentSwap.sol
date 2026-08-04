@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
 pragma solidity 0.8.35;
 
-import { ISP1Verifier } from "./interfaces/ISP1Verifier.sol";
+/// @notice Minimal interface implemented by the immutable SP1 verifier gateway.
+interface ISP1Verifier {
+    function verifyProof(bytes32 programVKey, bytes calldata publicValues, bytes calldata proof)
+        external
+        view;
+}
 
 /// @title Bonded ETH-to-XMR intent swaps
 /// @notice Escrows native ETH, awards the highest XMR quote, and settles only
 ///         against the immutable SP1 payment/RandomX predicate.
 contract EthXmrIntentSwap {
-    uint256 private constant _BPS_DENOMINATOR = 10_000;
     /// @notice Route selector for the SP1 v6.1.0 Groth16 verifier.
     /// @dev This is the first four bytes of SHA-256(groth16_vk.bin). A different
     ///      proof system or circuit version requires a new contract deployment.
@@ -28,8 +32,8 @@ contract EthXmrIntentSwap {
         uint64 bestXmrAmount;
         uint64 minPaymentHeight;
         uint128 randomxDifficulty;
-        uint64 auctionEndTimestamp;
-        uint64 deadlineTimestamp;
+        uint256 auctionEndTimestamp;
+        uint256 deadlineTimestamp;
     }
 
     address public immutable SP1_VERIFIER;
@@ -52,8 +56,8 @@ contract EthXmrIntentSwap {
         uint64 minXmrAmount,
         uint64 minPaymentHeight,
         uint128 randomxDifficulty,
-        uint64 auctionEndTimestamp,
-        uint64 deadlineTimestamp
+        uint256 auctionEndTimestamp,
+        uint256 deadlineTimestamp
     );
     event BestBidChanged(bytes32 indexed swapId, address indexed bestSolver, uint64 bidXmrAmount);
     event SwapSettled(bytes32 indexed swapId, bytes32 indexed txid);
@@ -67,7 +71,6 @@ contract EthXmrIntentSwap {
     error ZeroPrincipal();
     error ZeroIntentField();
     error InvalidSettlementWindow();
-    error TimestampOverflow();
     error SwapNotFound();
     error AuctionClosed();
     error AuctionNotEnded();
@@ -134,15 +137,8 @@ contract EthXmrIntentSwap {
                 || settlementWindowSeconds > MAX_SETTLEMENT_WINDOW_SECONDS
         ) revert InvalidSettlementWindow();
 
-        // The deadline is later than the auction end, so bounding it also
-        // proves that both timestamps can be narrowed to uint64.
-        uint256 auctionEnd = block.timestamp + AUCTION_SECONDS;
-        uint256 deadline = auctionEnd + settlementWindowSeconds;
-        if (deadline > type(uint64).max) revert TimestampOverflow();
-        // forge-lint: disable-next-line(unsafe-typecast)
-        uint64 auctionEndTimestamp = uint64(auctionEnd);
-        // forge-lint: disable-next-line(unsafe-typecast)
-        uint64 deadlineTimestamp = uint64(deadline);
+        uint256 auctionEndTimestamp = block.timestamp + AUCTION_SECONDS;
+        uint256 deadlineTimestamp = auctionEndTimestamp + settlementWindowSeconds;
 
         uint256 counter = ++intentCounter;
         swapId = keccak256(abi.encode(block.chainid, address(this), counter));
@@ -176,11 +172,10 @@ contract EthXmrIntentSwap {
     function placeBid(bytes32 swapId, uint64 bidXmrAmount) external payable nonReentrant {
         LiveSwap storage swap = _getLiveSwap(swapId);
         // EVM timestamps are the protocol's explicit auction clock.
-        // forge-lint: disable-next-line(block-timestamp)
         if (block.timestamp >= swap.auctionEndTimestamp) revert AuctionClosed();
         if (bidXmrAmount <= swap.bestXmrAmount) revert BidTooLow();
 
-        uint256 bond = solverBond(swap.ethPrincipal);
+        uint256 bond = (swap.ethPrincipal * BOND_BPS) / 10_000;
         if (msg.value != bond) revert IncorrectBond(bond, msg.value);
 
         address oldSolver = swap.bestSolver;
@@ -189,11 +184,9 @@ contract EthXmrIntentSwap {
             if (available < MIN_GAS_BEFORE_REFUND) {
                 revert InsufficientGasForRefund(available, MIN_GAS_BEFORE_REFUND);
             }
-            // Deliberately ignore failure and use zero output/return-data size so
-            // an adversarial callback cannot make the parent copy return data.
-            assembly ("memory-safe") {
-                pop(call(BID_REFUND_GAS, oldSolver, bond, 0, 0, 0, 0))
-            }
+            // Refund failure is intentionally ignored so it cannot veto a replacement bid.
+            // forge-lint: disable-next-line(unchecked-call)
+            payable(oldSolver).call{ value: bond, gas: BID_REFUND_GAS }("");
         }
 
         swap.bestSolver = msg.sender;
@@ -207,9 +200,7 @@ contract EthXmrIntentSwap {
         address winner = swap.bestSolver;
         if (winner == address(0)) revert NoWinningSolver();
         // EVM timestamps are the protocol's explicit settlement clock.
-        // forge-lint: disable-next-line(block-timestamp)
         if (block.timestamp < swap.auctionEndTimestamp) revert AuctionNotEnded();
-        // forge-lint: disable-next-line(block-timestamp)
         if (block.timestamp >= swap.deadlineTimestamp) revert SettlementDeadlineReached();
         if (usedTxid[txid]) revert TransactionAlreadyUsed();
 
@@ -221,10 +212,16 @@ contract EthXmrIntentSwap {
             swap.randomxDifficulty,
             txid
         );
-        _verifyProof(publicValues, proof);
+        if (proof.length < 4 || bytes4(proof[:4]) != SP1_VERIFIER_SELECTOR) {
+            revert ProofVerificationFailed();
+        }
+        try ISP1Verifier(SP1_VERIFIER).verifyProof(PROGRAM_VKEY, publicValues, proof) { }
+        catch {
+            revert ProofVerificationFailed();
+        }
 
         uint256 principal = swap.ethPrincipal;
-        uint256 payout = principal + solverBond(principal);
+        uint256 payout = principal + (principal * BOND_BPS) / 10_000;
         usedTxid[txid] = true;
         delete _liveSwaps[swapId];
         emit SwapSettled(swapId, txid);
@@ -238,22 +235,15 @@ contract EthXmrIntentSwap {
         uint256 principal = swap.ethPrincipal;
 
         if (swap.bestSolver == address(0)) {
-            // forge-lint: disable-next-line(block-timestamp)
             if (block.timestamp < swap.auctionEndTimestamp) revert AuctionNotEnded();
         } else {
-            // forge-lint: disable-next-line(block-timestamp)
             if (block.timestamp < swap.deadlineTimestamp) revert SettlementDeadlineNotReached();
-            principal += solverBond(principal);
+            principal += (principal * BOND_BPS) / 10_000;
         }
 
         delete _liveSwaps[swapId];
         emit SwapExpired(swapId);
         _sendEthExact(user, principal);
-    }
-
-    /// @notice Derive the exact ceil-rounded leader bond for a principal.
-    function solverBond(uint256 ethPrincipal) public view returns (uint256) {
-        return (ethPrincipal * BOND_BPS + _BPS_DENOMINATOR - 1) / _BPS_DENOMINATOR;
     }
 
     /// @notice Read one live record; missing and terminal identifiers are identical.
@@ -266,25 +256,8 @@ contract EthXmrIntentSwap {
         if (swap.user == address(0)) revert SwapNotFound();
     }
 
-    function _verifyProof(bytes memory publicValues, bytes calldata proof) internal view {
-        if (proof.length < 4 || bytes4(proof[:4]) != SP1_VERIFIER_SELECTOR) {
-            revert ProofVerificationFailed();
-        }
-        bytes memory callData =
-            abi.encodeCall(ISP1Verifier.verifyProof, (PROGRAM_VKEY, publicValues, proof));
-        address verifier = SP1_VERIFIER;
-        bool success;
-        assembly ("memory-safe") {
-            success := staticcall(gas(), verifier, add(callData, 32), mload(callData), 0, 0)
-        }
-        if (!success) revert ProofVerificationFailed();
-    }
-
     function _sendEthExact(address recipient, uint256 amount) internal {
-        bool success;
-        assembly ("memory-safe") {
-            success := call(gas(), recipient, amount, 0, 0, 0, 0)
-        }
+        (bool success,) = payable(recipient).call{ value: amount }("");
         if (!success) revert EthTransferFailed(recipient, amount);
     }
 }
