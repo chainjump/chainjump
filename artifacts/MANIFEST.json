@@ -1,16 +1,15 @@
 {
   "schema": "chainjump-release-artifacts-v1",
-  "createdAtUtc": "2026-08-03",
+  "createdAtUtc": "2026-08-23",
   "program": {
     "name": "chainjump-program",
     "elf": "chainjump-program",
-    "elfBytes": 418976,
-    "elfSha256": "83454156e181d5d7d220657a25208b1dbba8cdb82d272dbc2921aab5592cc164",
+    "elfBytes": 417128,
+    "elfSha256": "1003ca12cad72aea5c0b6410de525f9daad75f8ba8c9822aa524a4e9f2d3c5ff",
     "vkeyFile": "chainjump-program.vkey",
-    "vkey": "0x00185582261b3ea230df6abf45ea8465a99af45f6b20be2b8a6e93409f56df66",
+    "vkey": "0x00ec7c95c56976d79bd183eadc35318d7f22eab92a28f7f5333e484958d8d809",
     "publicValuesEncoding": "abi.encode(bytes32,bytes,uint64,uint64,uint128,bytes32)",
-    "publicValuesBytes": 320,
-    "maximumPrivateHintBytes": 2500000
+    "publicValuesBytes": 320
   },
   "build": {
     "sp1Version": "6.3.1",
@@ -22,7 +21,7 @@
   },
   "sourcePins": {
     "protocolVersion": "0.4",
-    "protocolSpecificationSha256": "e029d69f405f906aa017687f2b4834919d8bbb9c6cc357320424b25872145e9d",
+    "protocolSpecificationSha256": "fa5433e301761a86e7cbe5a0665557686a21242b8073b4e2b41d0f4074164313",
     "cargoLockSha256": "a28f5f47522dff5e6cb1ba6898a0954cc6aac04d18302e3d8ac76768b19a34bc",
     "randomxSp1GitRevision": "a7de1d52c5d2c507f7c8bd6cbaa95f3fa52a8b0a",
     "moneroGitRevision": "25baaafad81a6e202a0cb5ee6df0b2c9b8a6ec64"
@@ -40,9 +39,9 @@
     "sp1Groth16VerifierSelector": "0x4388a21c"
   },
   "localExecution": {
-    "cycles": 6467336763,
-    "privateInputBytes": 1038,
-    "privateInputSha256": "ef6474dd95cca7e381a8b0bc6c72193dba8fe3c55c7d7337b6cd8effe56093ae",
+    "cycles": 6467334164,
+    "privateInputBytes": 1066,
+    "privateInputSha256": "73f9a66c2a31df35c8fd8638b85861b852229f3cf1a7249eb47351c0b2c806a1",
     "publicValuesBytes": 320,
     "publicValuesSha256": "f4787ca5fc661e9af45e7f899c2f3b745561daefb7f1e26464ea6e326a5fa6a4",
     "guestExitCode": 0

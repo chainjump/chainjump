@@ -388,7 +388,9 @@ All stdin may be visible to and retained by the remote prover. Keeping the witne
 The guest consumes exactly one SP1 private-input vector with `read_vec`. It has
 no second input path and does not pre-read the vector length through a raw
 syscall. The canonical witness decoder then rejects empty input, input above
-the maximum encoded-witness size, oversized components, and trailing bytes.
+the guest's representable address space, malformed or out-of-bounds lengths,
+and trailing bytes. It imposes no smaller protocol-specific witness or
+transaction-component size limit.
 
 The protocol witness contains only:
 
@@ -718,7 +720,7 @@ Before deployment, differential tests against the pinned Monero and official Ran
 - exact-or-revert settlement and expiration calls, including recipient failure, parent out-of-gas, guard-cleanup failure, retryability, and rollback of events, deletion, and `used_txid`; and
 - collateral conservation and event correctness when bids are replaced, refunded, deliberately forfeited, settled, or expired.
 
-The implementation must reject unsupported versions, trailing data, ambiguous encodings, excessive witness sizes, excessive link counts, malformed inclusion paths, and any inclusion root or path shape inconsistent with the root and transaction count parsed from `hashing_blob(payment_block)`. Independent audits must cover the guest, Solidity state accounting, SP1 verifier integration, cryptography, economics, and privacy disclosures.
+The implementation must reject unsupported versions, trailing data, ambiguous encodings, unrepresentable or out-of-bounds framing lengths, excessive link counts, malformed inclusion paths, and any inclusion root or path shape inconsistent with the root and transaction count parsed from `hashing_blob(payment_block)`. Independent audits must cover the guest, Solidity state accounting, SP1 verifier integration, cryptography, economics, and privacy disclosures.
 
 The construction relies on these pinned Monero properties:
 

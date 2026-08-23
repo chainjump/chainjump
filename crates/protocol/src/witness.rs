@@ -2,11 +2,6 @@ use crate::VerifyError;
 
 /// The maximum number of commitment links after the payment block.
 pub const MAX_BLOCK_LINKS: usize = 64;
-/// A hard cap applied before parsing the guest's single private vector.
-pub const MAX_WITNESS_BYTES: usize = 2_500_000;
-const MAX_TRANSACTION_PART_BYTES: usize = 1_000_000;
-const MAX_HASHING_BLOB_BYTES: usize = 128;
-const MAX_TREE_PATH: usize = 64;
 
 /// The five fields reconstructed from contract state.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -77,9 +72,6 @@ pub struct Witness {
 impl Witness {
     /// Decode the canonical, fixed-width-length-prefixed private witness format.
     pub fn decode(encoded: &[u8]) -> Result<Self, VerifyError> {
-        if encoded.len() > MAX_WITNESS_BYTES {
-            return Err(VerifyError::Witness);
-        }
         let mut reader = Reader::new(encoded);
         let statement = Statement {
             swap_id: reader.array()?,
@@ -88,8 +80,8 @@ impl Witness {
             min_payment_height: reader.u64()?,
             randomx_difficulty: reader.u128()?,
         };
-        let payment_prefix = reader.vec(MAX_TRANSACTION_PART_BYTES)?;
-        let rct_base = reader.vec(MAX_TRANSACTION_PART_BYTES)?;
+        let payment_prefix = reader.vec()?;
+        let rct_base = reader.vec()?;
         let prunable_hash = reader.array()?;
         let output_index = reader.u64()?;
         let key_selector = match reader.byte()? {
@@ -102,17 +94,17 @@ impl Witness {
             c: reader.array()?,
             r: reader.array()?,
         };
-        let miner_transaction = reader.vec(MAX_TRANSACTION_PART_BYTES)?;
+        let miner_transaction = reader.vec()?;
         let payment_transaction_index = reader.u64()?;
-        let miner_path = reader.hashes(MAX_TREE_PATH)?;
-        let payment_path = reader.hashes(MAX_TREE_PATH)?;
-        let block_count = reader.count(MAX_BLOCK_LINKS + 1)?;
+        let miner_path = reader.hashes()?;
+        let payment_path = reader.hashes()?;
+        let block_count = reader.bounded_count(MAX_BLOCK_LINKS + 1)?;
         if block_count == 0 {
             return Err(VerifyError::Witness);
         }
         let mut linked_blocks = Vec::with_capacity(block_count);
         for _ in 0..block_count {
-            linked_blocks.push(reader.vec(MAX_HASHING_BLOB_BYTES)?);
+            linked_blocks.push(reader.vec()?);
         }
         let randomx_key = reader.array()?;
         reader.finish()?;
@@ -135,18 +127,7 @@ impl Witness {
 
     /// Encode the private witness format consumed by [`Witness::decode`].
     pub fn encode(&self) -> Result<Vec<u8>, VerifyError> {
-        if self.payment_prefix.len() > MAX_TRANSACTION_PART_BYTES
-            || self.rct_base.len() > MAX_TRANSACTION_PART_BYTES
-            || self.miner_transaction.len() > MAX_TRANSACTION_PART_BYTES
-            || self.miner_path.len() > MAX_TREE_PATH
-            || self.payment_path.len() > MAX_TREE_PATH
-            || self.linked_blocks.is_empty()
-            || self.linked_blocks.len() > MAX_BLOCK_LINKS + 1
-            || self
-                .linked_blocks
-                .iter()
-                .any(|block| block.len() > MAX_HASHING_BLOB_BYTES)
-        {
+        if self.linked_blocks.is_empty() || self.linked_blocks.len() > MAX_BLOCK_LINKS + 1 {
             return Err(VerifyError::Witness);
         }
         let mut out = Vec::new();
@@ -155,26 +136,23 @@ impl Witness {
         out.extend_from_slice(&self.statement.winning_xmr_amount.to_le_bytes());
         out.extend_from_slice(&self.statement.min_payment_height.to_le_bytes());
         out.extend_from_slice(&self.statement.randomx_difficulty.to_le_bytes());
-        put_vec(&mut out, &self.payment_prefix);
-        put_vec(&mut out, &self.rct_base);
+        put_vec(&mut out, &self.payment_prefix)?;
+        put_vec(&mut out, &self.rct_base)?;
         out.extend_from_slice(&self.prunable_hash);
         out.extend_from_slice(&self.output_index.to_le_bytes());
         out.push(self.key_selector as u8);
         out.extend_from_slice(&self.out_proof.shared_secret);
         out.extend_from_slice(&self.out_proof.c);
         out.extend_from_slice(&self.out_proof.r);
-        put_vec(&mut out, &self.miner_transaction);
+        put_vec(&mut out, &self.miner_transaction)?;
         out.extend_from_slice(&self.payment_transaction_index.to_le_bytes());
-        put_hashes(&mut out, &self.miner_path);
-        put_hashes(&mut out, &self.payment_path);
-        put_count(&mut out, self.linked_blocks.len());
+        put_hashes(&mut out, &self.miner_path)?;
+        put_hashes(&mut out, &self.payment_path)?;
+        put_count(&mut out, self.linked_blocks.len())?;
         for block in &self.linked_blocks {
-            put_vec(&mut out, block);
+            put_vec(&mut out, block)?;
         }
         out.extend_from_slice(&self.randomx_key);
-        if out.len() > MAX_WITNESS_BYTES {
-            return Err(VerifyError::Witness);
-        }
         Ok(out)
     }
 }
@@ -209,21 +187,24 @@ fn put_be_usize(slot: &mut [u8], value: usize) {
     slot[24..].copy_from_slice(&encoded);
 }
 
-fn put_count(out: &mut Vec<u8>, value: usize) {
-    // `Witness::encode` bounds every encoded collection well below u32::MAX.
-    out.extend_from_slice(&(value as u32).to_le_bytes());
+fn put_count(out: &mut Vec<u8>, value: usize) -> Result<(), VerifyError> {
+    let value = u64::try_from(value).map_err(|_| VerifyError::Witness)?;
+    out.extend_from_slice(&value.to_le_bytes());
+    Ok(())
 }
 
-fn put_vec(out: &mut Vec<u8>, value: &[u8]) {
-    put_count(out, value.len());
+fn put_vec(out: &mut Vec<u8>, value: &[u8]) -> Result<(), VerifyError> {
+    put_count(out, value.len())?;
     out.extend_from_slice(value);
+    Ok(())
 }
 
-fn put_hashes(out: &mut Vec<u8>, hashes: &[[u8; 32]]) {
-    put_count(out, hashes.len());
+fn put_hashes(out: &mut Vec<u8>, hashes: &[[u8; 32]]) -> Result<(), VerifyError> {
+    put_count(out, hashes.len())?;
     for hash in hashes {
         out.extend_from_slice(hash);
     }
+    Ok(())
 }
 
 struct Reader<'a> {
@@ -257,10 +238,6 @@ impl<'a> Reader<'a> {
         Ok(self.take(1)?[0])
     }
 
-    fn u32(&mut self) -> Result<u32, VerifyError> {
-        Ok(u32::from_le_bytes(self.array()?))
-    }
-
     fn u64(&mut self) -> Result<u64, VerifyError> {
         Ok(u64::from_le_bytes(self.array()?))
     }
@@ -269,26 +246,30 @@ impl<'a> Reader<'a> {
         Ok(u128::from_le_bytes(self.array()?))
     }
 
-    fn count(&mut self, maximum: usize) -> Result<usize, VerifyError> {
-        let count = usize::try_from(self.u32()?).map_err(|_| VerifyError::Witness)?;
+    fn count(&mut self) -> Result<usize, VerifyError> {
+        usize::try_from(self.u64()?).map_err(|_| VerifyError::Witness)
+    }
+
+    fn bounded_count(&mut self, maximum: usize) -> Result<usize, VerifyError> {
+        let count = self.count()?;
         if count > maximum {
             return Err(VerifyError::Witness);
         }
         Ok(count)
     }
 
-    fn vec(&mut self, maximum: usize) -> Result<Vec<u8>, VerifyError> {
-        let length = self.count(maximum)?;
+    fn vec(&mut self) -> Result<Vec<u8>, VerifyError> {
+        let length = self.count()?;
         Ok(self.take(length)?.to_vec())
     }
 
-    fn hashes(&mut self, maximum: usize) -> Result<Vec<[u8; 32]>, VerifyError> {
-        let count = self.count(maximum)?;
-        let mut hashes = Vec::with_capacity(count);
-        for _ in 0..count {
-            hashes.push(self.array()?);
-        }
-        Ok(hashes)
+    fn hashes(&mut self) -> Result<Vec<[u8; 32]>, VerifyError> {
+        let count = self.count()?;
+        let length = count.checked_mul(32).ok_or(VerifyError::Witness)?;
+        self.take(length)?
+            .chunks_exact(32)
+            .map(|hash| hash.try_into().map_err(|_| VerifyError::Witness))
+            .collect()
     }
 
     fn finish(self) -> Result<(), VerifyError> {

@@ -8,9 +8,6 @@ use tiny_keccak::{Hasher, Keccak};
 
 use crate::{KeySelector, OutProofV2, VerifyError, Witness};
 
-const MAX_INPUTS: usize = 16_384;
-const MAX_OUTPUTS: usize = 16_384;
-const MAX_EXTRA_BYTES: usize = 65_536;
 const MAINNET_STANDARD_PREFIX: u8 = 18;
 const MAINNET_SUBADDRESS_PREFIX: u8 = 42;
 const RCT_TYPE_BULLETPROOF_PLUS: u64 = 6;
@@ -123,14 +120,15 @@ struct Output {
     view_tag: u8,
 }
 
-struct PaymentPrefix {
-    outputs: Vec<Output>,
-    extra: Vec<u8>,
+struct PaymentPrefix<'a> {
+    output_count: usize,
+    selected_output: Output,
+    extra: &'a [u8],
 }
 
 struct ExtraKeys {
     primary: [u8; 32],
-    additional: Option<Vec<[u8; 32]>>,
+    selected_additional: Option<[u8; 32]>,
 }
 
 struct SelectedRct {
@@ -150,13 +148,10 @@ pub(crate) fn verify_payment(
     address: &DecodedAddress,
 ) -> Result<[u8; 32], VerifyError> {
     let statement = &witness.statement;
-    let prefix = parse_payment_prefix(&witness.payment_prefix)?;
     let output_index =
         usize::try_from(witness.output_index).map_err(|_| VerifyError::PaymentTransaction)?;
-    if output_index >= prefix.outputs.len() {
-        return Err(VerifyError::PaymentTransaction);
-    }
-    let selected_rct = parse_rct_base(&witness.rct_base, prefix.outputs.len(), output_index)?;
+    let prefix = parse_payment_prefix(&witness.payment_prefix, output_index)?;
+    let selected_rct = parse_rct_base(&witness.rct_base, prefix.output_count, output_index)?;
 
     let txid = pruned_transaction_id(
         &witness.payment_prefix,
@@ -164,14 +159,10 @@ pub(crate) fn verify_payment(
         witness.prunable_hash,
     );
 
-    let keys = parse_extra_keys(&prefix.extra, prefix.outputs.len())?;
+    let keys = parse_extra_keys(prefix.extra, prefix.output_count, output_index)?;
     let selected_tx_key = match witness.key_selector {
         KeySelector::Primary => keys.primary,
-        KeySelector::Additional => *keys
-            .additional
-            .as_ref()
-            .and_then(|keys| keys.get(output_index))
-            .ok_or(VerifyError::PaymentProof)?,
+        KeySelector::Additional => keys.selected_additional.ok_or(VerifyError::PaymentProof)?,
     };
     let tx_key = decode_nonidentity_prime_point(selected_tx_key)?;
     let shared = decode_nonidentity_prime_point(witness.out_proof.shared_secret)?;
@@ -189,7 +180,7 @@ pub(crate) fn verify_payment(
     write_varint(witness.output_index, &mut derivation_input);
     let shared_scalar = hash_to_scalar(&derivation_input);
     let expected_output = address.spend + ED25519_BASEPOINT_POINT * shared_scalar;
-    let selected_output = &prefix.outputs[output_index];
+    let selected_output = &prefix.selected_output;
     if selected_output.amount != 0 || expected_output.compress().to_bytes() != selected_output.key {
         return Err(VerifyError::PaymentProof);
     }
@@ -311,7 +302,7 @@ fn parse_rct_base(
     })
 }
 
-fn parse_payment_prefix(blob: &[u8]) -> Result<PaymentPrefix, VerifyError> {
+fn parse_payment_prefix(blob: &[u8], selected: usize) -> Result<PaymentPrefix<'_>, VerifyError> {
     let mut reader = Cursor::new(blob, VerifyError::PaymentTransaction);
     let error = reader.error;
     if reader.varint()? != 2 {
@@ -321,7 +312,7 @@ fn parse_payment_prefix(blob: &[u8]) -> Result<PaymentPrefix, VerifyError> {
         return Err(error);
     }
 
-    let input_count = reader.nonzero_count(MAX_INPUTS)?;
+    let input_count = reader.nonzero_count()?;
     for _ in 0..input_count {
         if reader.byte()? != 0x02 {
             return Err(error);
@@ -336,15 +327,25 @@ fn parse_payment_prefix(blob: &[u8]) -> Result<PaymentPrefix, VerifyError> {
         reader.take(32)?; // key image
     }
 
-    let output_count = reader.nonzero_count(MAX_OUTPUTS)?;
-    let mut outputs = Vec::with_capacity(output_count);
-    for _ in 0..output_count {
-        outputs.push(parse_output(&mut reader)?);
+    let output_count = reader.nonzero_count()?;
+    if selected >= output_count {
+        return Err(error);
     }
-    let extra_length = reader.count(MAX_EXTRA_BYTES)?;
-    let extra = reader.take(extra_length)?.to_vec();
+    let mut selected_output = None;
+    for index in 0..output_count {
+        let output = parse_output(&mut reader)?;
+        if index == selected {
+            selected_output = Some(output);
+        }
+    }
+    let extra_length = reader.count()?;
+    let extra = reader.take(extra_length)?;
     reader.finish()?;
-    Ok(PaymentPrefix { outputs, extra })
+    Ok(PaymentPrefix {
+        output_count,
+        selected_output: selected_output.ok_or(error)?,
+        extra,
+    })
 }
 
 fn parse_output(reader: &mut Cursor<'_>) -> Result<Output, VerifyError> {
@@ -359,17 +360,24 @@ fn parse_output(reader: &mut Cursor<'_>) -> Result<Output, VerifyError> {
     })
 }
 
-fn parse_extra_keys(extra: &[u8], output_count: usize) -> Result<ExtraKeys, VerifyError> {
+fn parse_extra_keys(
+    extra: &[u8],
+    output_count: usize,
+    selected: usize,
+) -> Result<ExtraKeys, VerifyError> {
     let mut reader = Cursor::new(extra, VerifyError::PaymentTransaction);
     let mut primary = None;
-    let mut additional = None;
+    let mut selected_additional = None;
+    let mut saw_additional = false;
     while !reader.is_finished() {
         match reader.byte()? {
             0x00 => {
                 // Monero padding consumes the remainder and is capped at 255
                 // bytes. A following nonzero byte makes the field malformed.
                 let remaining = reader.remaining();
-                if remaining + 1 > 255 || reader.take(remaining)?.iter().any(|byte| *byte != 0) {
+                if remaining.checked_add(1).is_none_or(|length| length > 255)
+                    || reader.take(remaining)?.iter().any(|byte| *byte != 0)
+                {
                     return Err(VerifyError::PaymentTransaction);
                 }
             }
@@ -382,11 +390,11 @@ fn parse_extra_keys(extra: &[u8], output_count: usize) -> Result<ExtraKeys, Veri
                 primary = Some(key);
             }
             0x02 => {
-                let length = reader.count(255)?;
+                let length = reader.bounded_count(255)?;
                 reader.take(length)?;
             }
             0x03 => {
-                let length = reader.nonzero_count(MAX_EXTRA_BYTES)?;
+                let length = reader.nonzero_count()?;
                 let field = reader.take(length)?;
                 let mut field_reader = Cursor::new(field, VerifyError::PaymentTransaction);
                 field_reader.varint()?;
@@ -394,23 +402,24 @@ fn parse_extra_keys(extra: &[u8], output_count: usize) -> Result<ExtraKeys, Veri
                 field_reader.finish()?;
             }
             0x04 => {
-                if additional.is_some() {
+                if saw_additional {
                     return Err(VerifyError::PaymentTransaction);
                 }
-                let count = reader.count(MAX_OUTPUTS)?;
+                saw_additional = true;
+                let count = reader.count()?;
                 if count != output_count {
                     return Err(VerifyError::PaymentTransaction);
                 }
-                let mut keys = Vec::with_capacity(count);
-                for _ in 0..count {
+                for index in 0..count {
                     let key = reader.array()?;
                     decode_nonidentity_prime_point(key)?;
-                    keys.push(key);
+                    if index == selected {
+                        selected_additional = Some(key);
+                    }
                 }
-                additional = Some(keys);
             }
             0xde => {
-                let length = reader.count(MAX_EXTRA_BYTES)?;
+                let length = reader.count()?;
                 reader.take(length)?;
             }
             _ => return Err(VerifyError::PaymentTransaction),
@@ -418,7 +427,7 @@ fn parse_extra_keys(extra: &[u8], output_count: usize) -> Result<ExtraKeys, Veri
     }
     Ok(ExtraKeys {
         primary: primary.ok_or(VerifyError::PaymentProof)?,
-        additional,
+        selected_additional,
     })
 }
 
@@ -432,11 +441,11 @@ pub(crate) fn verify_miner_transaction(blob: &[u8]) -> Result<([u8; 32], u64), V
         return Err(VerifyError::MinerTransaction);
     }
     let height = reader.varint()?;
-    let output_count = reader.nonzero_count(MAX_OUTPUTS)?;
+    let output_count = reader.nonzero_count()?;
     for _ in 0..output_count {
         parse_output(&mut reader)?;
     }
-    let extra_length = reader.count(MAX_EXTRA_BYTES)?;
+    let extra_length = reader.count()?;
     reader.take(extra_length)?;
     let prefix_length = reader.position;
     if reader.varint()? != 0 {
@@ -576,16 +585,20 @@ impl<'a> Cursor<'a> {
         Err(self.error)
     }
 
-    fn count(&mut self, maximum: usize) -> Result<usize, VerifyError> {
-        let value = usize::try_from(self.varint()?).map_err(|_| self.error)?;
+    fn count(&mut self) -> Result<usize, VerifyError> {
+        usize::try_from(self.varint()?).map_err(|_| self.error)
+    }
+
+    fn bounded_count(&mut self, maximum: usize) -> Result<usize, VerifyError> {
+        let value = self.count()?;
         if value > maximum {
             return Err(self.error);
         }
         Ok(value)
     }
 
-    fn nonzero_count(&mut self, maximum: usize) -> Result<usize, VerifyError> {
-        let value = self.count(maximum)?;
+    fn nonzero_count(&mut self) -> Result<usize, VerifyError> {
+        let value = self.count()?;
         if value == 0 {
             return Err(self.error);
         }
@@ -616,13 +629,36 @@ mod vectors;
 #[cfg(test)]
 mod tests {
     use super::{
-        decode_mainnet_address, keccak256, link_id, parse_hashing_blob, pruned_transaction_id,
-        verify_miner_transaction, Cursor,
+        decode_mainnet_address, keccak256, link_id, parse_extra_keys, parse_hashing_blob,
+        parse_payment_prefix, pruned_transaction_id, verify_miner_transaction, Cursor,
     };
     use crate::VerifyError;
+    use curve25519_dalek::constants::ED25519_BASEPOINT_POINT;
 
     fn cursor(bytes: &[u8]) -> Cursor<'_> {
         Cursor::new(bytes, VerifyError::PaymentTransaction)
+    }
+
+    fn append_varint(output: &mut Vec<u8>, mut value: u64) {
+        loop {
+            let mut byte = (value & 0x7f) as u8;
+            value >>= 7;
+            if value != 0 {
+                byte |= 0x80;
+            }
+            output.push(byte);
+            if value == 0 {
+                return;
+            }
+        }
+    }
+
+    fn append_current_input(output: &mut Vec<u8>) {
+        output.push(0x02);
+        output.push(0);
+        output.push(16);
+        output.extend_from_slice(&[1; 16]);
+        output.extend_from_slice(&[0x55; 32]);
     }
 
     #[test]
@@ -681,6 +717,38 @@ mod tests {
                 .varint()
                 .is_err()
         );
+    }
+
+    #[test]
+    fn payment_parser_accepts_counts_and_extra_beyond_removed_caps() {
+        let mut many_inputs = vec![2, 0];
+        append_varint(&mut many_inputs, 16_385);
+        for _ in 0..16_385 {
+            append_current_input(&mut many_inputs);
+        }
+        many_inputs.push(1);
+        many_inputs.extend_from_slice(&[0, 0x03]);
+        many_inputs.extend_from_slice(&[0x22; 32]);
+        many_inputs.extend_from_slice(&[0, 0]);
+        assert!(parse_payment_prefix(&many_inputs, 0).is_ok());
+
+        let mut many_outputs = vec![2, 0, 1];
+        append_current_input(&mut many_outputs);
+        append_varint(&mut many_outputs, 16_385);
+        for _ in 0..16_385 {
+            many_outputs.extend_from_slice(&[0, 0x03]);
+            many_outputs.extend_from_slice(&[0x22; 32]);
+            many_outputs.push(0);
+        }
+        many_outputs.push(0);
+        assert!(parse_payment_prefix(&many_outputs, 16_384).is_ok());
+
+        let mut extra = vec![0x01];
+        extra.extend_from_slice(&ED25519_BASEPOINT_POINT.compress().to_bytes());
+        extra.push(0xde);
+        append_varint(&mut extra, 65_537);
+        extra.resize(extra.len() + 65_537, 0);
+        assert!(parse_extra_keys(&extra, 1, 0).is_ok());
     }
 
     #[test]

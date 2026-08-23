@@ -12,7 +12,7 @@ and privacy disclosures before real funds are used.
 
 ## What is implemented
 
-- `crates/protocol`: bounded witness decoding, canonical Monero parsing,
+- `crates/protocol`: canonical witness decoding and Monero parsing,
   outgoing-payment proof verification, pruned transaction IDs, transaction-tree
   inclusion, version-16 hashing-blob links, and exact non-truncating difficulty.
 - `program`: one SP1 v6.3.1 guest that runs the complete predicate and commits
@@ -114,10 +114,10 @@ The current release identity is:
 
 | Item | Value |
 | --- | --- |
-| ELF size | 418,976 bytes |
-| ELF SHA-256 | `83454156e181d5d7d220657a25208b1dbba8cdb82d272dbc2921aab5592cc164` |
-| Parent vkey | `0x00185582261b3ea230df6abf45ea8465a99af45f6b20be2b8a6e93409f56df66` |
-| Local execution | 6,467,336,763 cycles; exact 320-byte journal matched |
+| ELF size | 417,128 bytes |
+| ELF SHA-256 | `1003ca12cad72aea5c0b6410de525f9daad75f8ba8c9822aa524a4e9f2d3c5ff` |
+| Parent vkey | `0x00ec7c95c56976d79bd183eadc35318d7f22eab92a28f7f5333e484958d8d809` |
+| Local execution | 6,467,334,164 cycles; exact 320-byte journal matched |
 
 `artifacts/MANIFEST.json` binds those values to the source, toolchain, RandomX,
 Monero, Solidity, and verifier pins used for this build.

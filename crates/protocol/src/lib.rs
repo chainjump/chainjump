@@ -10,9 +10,7 @@ mod witness;
 #[cfg(test)]
 mod predicate_tests;
 
-pub use witness::{
-    KeySelector, OutProofV2, PublicValues, Statement, Witness, MAX_BLOCK_LINKS, MAX_WITNESS_BYTES,
-};
+pub use witness::{KeySelector, OutProofV2, PublicValues, Statement, Witness, MAX_BLOCK_LINKS};
 
 use difficulty::meets_difficulty;
 use merkle::verify_tree_leaf;
@@ -27,7 +25,7 @@ use monero::{keccak256, AddressKind};
 /// variants are retained to make native tests and audits precise.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum VerifyError {
-    /// The private witness wire encoding is malformed, oversized, or has trailing bytes.
+    /// The private witness wire encoding is malformed or has trailing bytes.
     Witness,
     /// A public statement field is outside the fixed protocol domain.
     Statement,
@@ -48,7 +46,7 @@ pub enum VerifyError {
 }
 
 /// Parse and verify a witness, invoking `randomx` exactly once for the selected
-/// work block after all bounded structural checks succeed.
+/// work block after all structural checks succeed.
 ///
 /// The callback exists so native predicate tests can use deterministic outputs.
 /// The deployed guest supplies [`randomx_sp1::hash`] directly.

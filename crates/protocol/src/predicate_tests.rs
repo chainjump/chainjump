@@ -8,7 +8,7 @@ use crate::{
     keccak256,
     monero::{link_id, verify_miner_transaction},
     verify_with_hasher, AddressKind, KeySelector, OutProofV2, PublicValues, Statement, VerifyError,
-    Witness, MAX_BLOCK_LINKS, MAX_WITNESS_BYTES,
+    Witness, MAX_BLOCK_LINKS,
 };
 
 const H_BYTES: [u8; 32] = [
@@ -36,6 +36,8 @@ struct Config {
     nonzero_clear_amount: bool,
     trailing_prefix_byte: bool,
     trailing_rct_byte: bool,
+    miner_output_count: usize,
+    miner_extra_bytes: usize,
 }
 
 impl Default for Config {
@@ -58,6 +60,8 @@ impl Default for Config {
             nonzero_clear_amount: false,
             trailing_prefix_byte: false,
             trailing_rct_byte: false,
+            miner_output_count: 1,
+            miner_extra_bytes: 33,
         }
     }
 }
@@ -320,20 +324,27 @@ fn rct_base(
     base
 }
 
-fn miner_transaction(height: u64) -> Vec<u8> {
+fn miner_transaction(height: u64, output_count: usize, extra_bytes: usize) -> Vec<u8> {
+    assert!(output_count > 0);
     let mut prefix = Vec::new();
     prefix.extend_from_slice(&varint(2));
     prefix.extend_from_slice(&varint(height + 60));
     prefix.extend_from_slice(&varint(1));
     prefix.push(0xff);
     prefix.extend_from_slice(&varint(height));
-    prefix.extend_from_slice(&varint(1));
-    prefix.extend_from_slice(&varint(600_000_000_000));
-    prefix.push(0x03);
-    prefix.extend_from_slice(&point(scalar(301)).compress().to_bytes());
-    prefix.push(0x42);
-    let mut extra = vec![0x01];
-    extra.extend_from_slice(&point(scalar(302)).compress().to_bytes());
+    prefix.extend_from_slice(&varint(output_count as u64));
+    let output_key = point(scalar(301)).compress().to_bytes();
+    for index in 0..output_count {
+        prefix.extend_from_slice(&varint(if index == 0 { 600_000_000_000 } else { 0 }));
+        prefix.push(0x03);
+        prefix.extend_from_slice(&output_key);
+        prefix.push(0x42);
+    }
+    let mut extra = vec![0; extra_bytes];
+    if extra_bytes >= 33 {
+        extra[0] = 0x01;
+        extra[1..33].copy_from_slice(&point(scalar(302)).compress().to_bytes());
+    }
     prefix.extend_from_slice(&varint(extra.len() as u64));
     prefix.extend_from_slice(&extra);
     prefix.push(0);
@@ -425,7 +436,11 @@ fn fixture(config: Config) -> Fixture {
         selected_secret,
     );
 
-    let miner_transaction = miner_transaction(config.payment_height);
+    let miner_transaction = miner_transaction(
+        config.payment_height,
+        config.miner_output_count,
+        config.miner_extra_bytes,
+    );
     let (miner_txid, parsed_height) = verify_miner_transaction(&miner_transaction).unwrap();
     assert_eq!(parsed_height, config.payment_height);
     let other_txid = [0x99; 32];
@@ -687,6 +702,23 @@ fn miner_transaction_rejects_mutations_before_randomx() {
 }
 
 #[test]
+fn miner_transaction_accepts_sizes_and_counts_beyond_removed_caps() {
+    let large_extra = fixture(Config {
+        miner_extra_bytes: 2_500_001,
+        ..Config::default()
+    });
+    assert!(large_extra.witness.miner_transaction.len() > 2_500_000);
+    assert!(large_extra.witness.encode().unwrap().len() > 2_500_000);
+    assert!(verify_zero(&large_extra).is_ok());
+
+    let many_outputs = fixture(Config {
+        miner_output_count: 16_385,
+        ..Config::default()
+    });
+    assert!(verify_zero(&many_outputs).is_ok());
+}
+
+#[test]
 fn inclusion_height_and_independent_paths_are_exact() {
     let accepted = fixture(Config {
         minimum_height: Config::default().payment_height,
@@ -780,7 +812,7 @@ fn witness_rejects_too_many_linked_blocks() {
 }
 
 #[test]
-fn witness_wire_rejects_trailing_oversized_and_malformed_lengths() {
+fn witness_wire_rejects_trailing_and_malformed_lengths() {
     let candidate = fixture(Config::default());
     let encoded = candidate.witness.encode().unwrap();
     assert_eq!(Witness::decode(&encoded).unwrap(), candidate.witness);
@@ -788,10 +820,6 @@ fn witness_wire_rejects_trailing_oversized_and_malformed_lengths() {
     let mut trailing = encoded.clone();
     trailing.push(0);
     assert_eq!(Witness::decode(&trailing), Err(VerifyError::Witness));
-    assert_eq!(
-        Witness::decode(&vec![0u8; MAX_WITNESS_BYTES + 1]),
-        Err(VerifyError::Witness)
-    );
 
     let mut invalid_selector = encoded.clone();
     let selector_offset = 32
@@ -799,9 +827,9 @@ fn witness_wire_rejects_trailing_oversized_and_malformed_lengths() {
         + 8
         + 8
         + 16
-        + 4
+        + 8
         + candidate.witness.payment_prefix.len()
-        + 4
+        + 8
         + candidate.witness.rct_base.len()
         + 32
         + 8;
@@ -813,12 +841,24 @@ fn witness_wire_rejects_trailing_oversized_and_malformed_lengths() {
 
     let mut impossible_prefix = encoded;
     let prefix_length_offset = 32 + 95 + 8 + 8 + 16;
-    impossible_prefix[prefix_length_offset..prefix_length_offset + 4]
-        .copy_from_slice(&u32::MAX.to_le_bytes());
+    impossible_prefix[prefix_length_offset..prefix_length_offset + 8]
+        .copy_from_slice(&u64::MAX.to_le_bytes());
     assert_eq!(
         Witness::decode(&impossible_prefix),
         Err(VerifyError::Witness)
     );
+}
+
+#[test]
+fn witness_wire_accepts_components_beyond_removed_caps() {
+    let mut witness = fixture(Config::default()).witness;
+    witness.payment_prefix.resize(2_500_001, 0);
+    witness.miner_path.resize(65, [0; 32]);
+    witness.linked_blocks[0].resize(129, 0);
+
+    let encoded = witness.encode().unwrap();
+    assert!(encoded.len() > 2_500_000);
+    assert_eq!(Witness::decode(&encoded).unwrap(), witness);
 }
 
 #[test]

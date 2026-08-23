@@ -1,13 +1,13 @@
 # Validation record
 
-The following checks were completed on 2026-08-02 through 2026-08-03 UTC
+The following checks were completed on 2026-08-02 through 2026-08-23 UTC
 against the source and artifacts in this workspace. They are reproducibility
 evidence, not an independent security audit.
 
 ## Guest and predicate
 
 - `cargo fmt --all -- --check`: passed.
-- `cargo test --workspace --locked`: 30 passed, 0 failed, 1 deliberately
+- `cargo test --workspace --locked`: 33 passed, 0 failed, 1 deliberately
   ignored fixture-printer.
 - `cargo clippy --workspace --all-targets --locked -- -D warnings`: passed.
 - RustSec: no known vulnerabilities; one upstream unmaintained warning is
@@ -22,24 +22,26 @@ evidence, not an independent security audit.
   pinned derivation, amount, mask, output key, view tag, and commitment.
 - The official v2 coinbase fixture matched its complete 32-byte Monero-derived
   transaction ID, not only its four-byte filename prefix.
+- Regression witnesses above the removed transaction, collection, and total
+  witness caps passed, while malformed lengths, trailing data, and excessive
+  block-link counts continued to fail closed.
 - An incremental final-source Docker SP1 rebuild completed successfully and
   matched the retained ELF byte-for-byte.
-- ELF: 418,976 bytes; SHA-256
-  `83454156e181d5d7d220657a25208b1dbba8cdb82d272dbc2921aab5592cc164`.
+- ELF: 417,128 bytes; SHA-256
+  `1003ca12cad72aea5c0b6410de525f9daad75f8ba8c9822aa524a4e9f2d3c5ff`.
 - Derived parent vkey:
-  `0x00185582261b3ea230df6abf45ea8465a99af45f6b20be2b8a6e93409f56df66`.
+  `0x00ec7c95c56976d79bd183eadc35318d7f22eab92a28f7f5333e484958d8d809`.
 
 The complete retained ELF was executed with the deterministic difficulty-one
 predicate fixture printed by `print_sp1_execution_fixture`. That execution ran
 one complete RandomX call and halted successfully. The emitted 320-byte journal
 exactly matched the native predicate result and the Solidity ABI fixture. The
 guest consumed its only input with one direct `read_vec` call and consumed
-6,467,336,763 cycles. The ELF is 288 bytes smaller than the preceding release at
-commit `70ddedb`. Cycle totals are not directly comparable because the current
-16-member ring changes the transaction ID, tree root, and RandomX input.
+6,467,334,164 cycles. The ELF is 1,848 bytes smaller than the preceding retained
+guest release.
 
-- Private fixture: 1,038 bytes; SHA-256
-  `ef6474dd95cca7e381a8b0bc6c72193dba8fe3c55c7d7337b6cd8effe56093ae`.
+- Private fixture: 1,066 bytes; SHA-256
+  `73f9a66c2a31df35c8fd8638b85861b852229f3cf1a7249eb47351c0b2c806a1`.
 - Public journal: 320 bytes; SHA-256
   `f4787ca5fc661e9af45e7f899c2f3b745561daefb7f1e26464ea6e326a5fa6a4`.
 
@@ -58,9 +60,8 @@ RandomX library source remained clean and unchanged.
   gateway call.
 - Deployment-script suite: 4 passed, covering its mainnet gate, private-key
   check, environment narrowing, and successful immutable deployment.
-- Stateful suite: the counter invariant passed with 512 runs and 65,536 handler
-  calls; the more expensive collateral invariant passed with 256 runs and
-  32,768 handler calls. Both used depth 128 and reported zero handler reverts.
+- Stateful suite: both invariants passed with 512 runs and 65,536 handler calls
+  at depth 128 and reported zero handler reverts.
 - Optimized runtime: 6,369 bytes, with unlinked Keccak-256
   `0xca20326b75c9b3af6059540ed933d49742468da924a1eca5484182e8e2ca9753`.
 - The behavioral replacement-refund regressions and conservative gas derivation

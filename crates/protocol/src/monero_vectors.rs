@@ -149,9 +149,9 @@ fn pinned_monero_payment_vectors_match_every_supported_key_path() {
         let address = decode_mainnet_address(vector.address).unwrap();
         assert_eq!(address.kind, vector.kind, "{} address kind", vector.name);
 
-        let prefix = parse_payment_prefix(&payment_prefix).unwrap();
         let output_index = usize::try_from(OUTPUT_INDEX).unwrap();
-        let output = &prefix.outputs[output_index];
+        let prefix = parse_payment_prefix(&payment_prefix, output_index).unwrap();
+        let output = &prefix.selected_output;
         assert_eq!(
             output.key,
             decode(vector.output_key),
@@ -160,7 +160,7 @@ fn pinned_monero_payment_vectors_match_every_supported_key_path() {
         );
         assert_eq!(output.view_tag, vector.view_tag, "{} view tag", vector.name);
 
-        let keys = parse_extra_keys(&prefix.extra, prefix.outputs.len()).unwrap();
+        let keys = parse_extra_keys(prefix.extra, prefix.output_count, output_index).unwrap();
         assert_eq!(
             keys.primary,
             decode(vector.primary_tx_public),
@@ -169,7 +169,7 @@ fn pinned_monero_payment_vectors_match_every_supported_key_path() {
         );
         let selected_tx_public = match vector.selector {
             KeySelector::Primary => keys.primary,
-            KeySelector::Additional => keys.additional.as_ref().unwrap()[output_index],
+            KeySelector::Additional => keys.selected_additional.unwrap(),
         };
         assert_eq!(
             selected_tx_public,
@@ -221,7 +221,7 @@ fn pinned_monero_payment_vectors_match_every_supported_key_path() {
             vector.name
         );
 
-        let rct = parse_rct_base(&rct_base, prefix.outputs.len(), output_index).unwrap();
+        let rct = parse_rct_base(&rct_base, prefix.output_count, output_index).unwrap();
         assert_eq!(
             rct.encrypted_amount,
             decode(vector.encrypted_amount),
