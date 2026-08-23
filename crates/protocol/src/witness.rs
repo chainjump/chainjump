@@ -2,6 +2,8 @@ use crate::VerifyError;
 
 /// The maximum number of commitment links after the payment block.
 pub const MAX_BLOCK_LINKS: usize = 64;
+/// The maximum encoded private witness supported by this guest release.
+pub const MAX_WITNESS_BYTES: usize = 100_000_000;
 
 /// The five fields reconstructed from contract state.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -72,6 +74,9 @@ pub struct Witness {
 impl Witness {
     /// Decode the canonical, fixed-width-length-prefixed private witness format.
     pub fn decode(encoded: &[u8]) -> Result<Self, VerifyError> {
+        if encoded.len() > MAX_WITNESS_BYTES {
+            return Err(VerifyError::Witness);
+        }
         let mut reader = Reader::new(encoded);
         let statement = Statement {
             swap_id: reader.array()?,
@@ -153,6 +158,9 @@ impl Witness {
             put_vec(&mut out, block)?;
         }
         out.extend_from_slice(&self.randomx_key);
+        if out.len() > MAX_WITNESS_BYTES {
+            return Err(VerifyError::Witness);
+        }
         Ok(out)
     }
 }
@@ -188,7 +196,7 @@ fn put_be_usize(slot: &mut [u8], value: usize) {
 }
 
 fn put_count(out: &mut Vec<u8>, value: usize) -> Result<(), VerifyError> {
-    let value = u64::try_from(value).map_err(|_| VerifyError::Witness)?;
+    let value = u32::try_from(value).map_err(|_| VerifyError::Witness)?;
     out.extend_from_slice(&value.to_le_bytes());
     Ok(())
 }
@@ -247,7 +255,7 @@ impl<'a> Reader<'a> {
     }
 
     fn count(&mut self) -> Result<usize, VerifyError> {
-        usize::try_from(self.u64()?).map_err(|_| VerifyError::Witness)
+        Ok(u32::from_le_bytes(self.array()?) as usize)
     }
 
     fn bounded_count(&mut self, maximum: usize) -> Result<usize, VerifyError> {
@@ -264,12 +272,7 @@ impl<'a> Reader<'a> {
     }
 
     fn hashes(&mut self) -> Result<Vec<[u8; 32]>, VerifyError> {
-        let count = self.count()?;
-        let length = count.checked_mul(32).ok_or(VerifyError::Witness)?;
-        self.take(length)?
-            .chunks_exact(32)
-            .map(|hash| hash.try_into().map_err(|_| VerifyError::Witness))
-            .collect()
+        (0..self.count()?).map(|_| self.array()).collect()
     }
 
     fn finish(self) -> Result<(), VerifyError> {

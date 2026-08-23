@@ -10,6 +10,7 @@ mod witness;
 #[cfg(test)]
 mod predicate_tests;
 
+pub use witness::MAX_WITNESS_BYTES;
 pub use witness::{KeySelector, OutProofV2, PublicValues, Statement, Witness, MAX_BLOCK_LINKS};
 
 use difficulty::meets_difficulty;

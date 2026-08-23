@@ -8,7 +8,7 @@ use crate::{
     keccak256,
     monero::{link_id, verify_miner_transaction},
     verify_with_hasher, AddressKind, KeySelector, OutProofV2, PublicValues, Statement, VerifyError,
-    Witness, MAX_BLOCK_LINKS,
+    Witness, MAX_BLOCK_LINKS, MAX_WITNESS_BYTES,
 };
 
 const H_BYTES: [u8; 32] = [
@@ -827,9 +827,9 @@ fn witness_wire_rejects_trailing_and_malformed_lengths() {
         + 8
         + 8
         + 16
-        + 8
+        + 4
         + candidate.witness.payment_prefix.len()
-        + 8
+        + 4
         + candidate.witness.rct_base.len()
         + 32
         + 8;
@@ -841,8 +841,8 @@ fn witness_wire_rejects_trailing_and_malformed_lengths() {
 
     let mut impossible_prefix = encoded;
     let prefix_length_offset = 32 + 95 + 8 + 8 + 16;
-    impossible_prefix[prefix_length_offset..prefix_length_offset + 8]
-        .copy_from_slice(&u64::MAX.to_le_bytes());
+    impossible_prefix[prefix_length_offset..prefix_length_offset + 4]
+        .copy_from_slice(&u32::MAX.to_le_bytes());
     assert_eq!(
         Witness::decode(&impossible_prefix),
         Err(VerifyError::Witness)
@@ -850,7 +850,7 @@ fn witness_wire_rejects_trailing_and_malformed_lengths() {
 }
 
 #[test]
-fn witness_wire_accepts_components_beyond_removed_caps() {
+fn witness_wire_accepts_components_beyond_removed_component_caps() {
     let mut witness = fixture(Config::default()).witness;
     witness.payment_prefix.resize(2_500_001, 0);
     witness.miner_path.resize(65, [0; 32]);
@@ -859,6 +859,16 @@ fn witness_wire_accepts_components_beyond_removed_caps() {
     let encoded = witness.encode().unwrap();
     assert!(encoded.len() > 2_500_000);
     assert_eq!(Witness::decode(&encoded).unwrap(), witness);
+}
+
+#[test]
+fn witness_wire_rejects_above_release_byte_limit() {
+    let oversized = vec![0; MAX_WITNESS_BYTES + 1];
+    assert_eq!(Witness::decode(&oversized), Err(VerifyError::Witness));
+
+    let mut witness = fixture(Config::default()).witness;
+    witness.payment_prefix.resize(MAX_WITNESS_BYTES, 0);
+    assert_eq!(witness.encode(), Err(VerifyError::Witness));
 }
 
 #[test]

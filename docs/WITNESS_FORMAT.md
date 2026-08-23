@@ -3,10 +3,11 @@
 The SP1 guest reads exactly one private vector through `sp1_zkvm::io::read_vec`.
 There is no alternate input function or preliminary raw length syscall. All
 integer fields and length prefixes in that vector are little-endian. The
-canonical decoder rejects empty input, unrepresentable or out-of-bounds
-lengths, noncanonical inner Monero encodings, and any trailing byte. It places
-no protocol-specific byte limit on the complete witness or its transaction
-components.
+canonical decoder rejects empty input, a vector longer than 100,000,000 bytes,
+out-of-bounds lengths, noncanonical inner Monero encodings, and any trailing
+byte. The outer limit is a supported-input and 32-bit-framing safety envelope,
+not a Monero transaction rule. There are no separate byte limits on individual
+transaction components.
 
 ## Private witness
 
@@ -19,29 +20,31 @@ Fields appear in this exact order:
 | `winning_xmr_amount` | `u64` little-endian |
 | `min_payment_height` | `u64` little-endian |
 | `randomx_difficulty` | `u128` little-endian |
-| `payment_prefix` | `u64` byte length, then bytes |
-| `rct_base` | `u64` byte length, then bytes |
+| `payment_prefix` | `u32` byte length, then bytes |
+| `rct_base` | `u32` byte length, then bytes |
 | `prunable_hash` | 32 raw bytes |
 | `output_index` | `u64` little-endian |
 | `key_selector` | one byte: `0` primary, `1` additional |
 | `shared_secret` | 32-byte compressed Edwards point |
 | `c` | 32-byte canonical scalar |
 | `r` | 32-byte canonical scalar |
-| `miner_transaction` | `u64` byte length, then bytes |
+| `miner_transaction` | `u32` byte length, then bytes |
 | `payment_transaction_index` | `u64` little-endian |
-| `miner_path` | `u64` count, then 32-byte sibling hashes |
-| `payment_path` | `u64` count, then 32-byte sibling hashes |
-| `linked_blocks` | `u64` count, then count `u64`-length-prefixed blobs |
+| `miner_path` | `u32` count, then 32-byte sibling hashes |
+| `payment_path` | `u32` count, then 32-byte sibling hashes |
+| `linked_blocks` | `u32` count, then count `u32`-length-prefixed blobs |
 | `randomx_key` | exactly 32 bytes |
 
-Transaction parts, paths, hashing blobs, and the complete witness have no
-separate protocol size cap. Every declared length must be representable by the
-guest and fit completely within the supplied vector. The inclusion verifier
-derives and enforces each path's exact length from the authenticated transaction
-count, and the canonical hashing-blob parser consumes each blob exactly.
-`linked_blocks` contains one to 65 blobs, representing at most 64 commitment
-links. `linked_blocks[0]` is the payment block and the final element is the
-RandomX work block.
+The complete encoded witness is accepted up to and including 100,000,000 bytes.
+That single bound ensures every supported byte length and collection count fits
+the outer format's `u32` framing. Transaction parts, transaction-extra fields,
+paths, hashing blobs, and their parsed collections have no smaller independent
+size cap. Every declared length must fit completely within the supplied vector.
+The inclusion verifier derives and enforces each path's exact length from the
+authenticated transaction count, and the canonical hashing-blob parser consumes
+each blob exactly. `linked_blocks` contains one to 65 blobs, representing at
+most 64 commitment links. `linked_blocks[0]` is the payment block and the final
+element is the RandomX work block.
 
 The `payment_prefix`, `rct_base`, miner transaction, and hashing blobs are raw
 canonical Monero serialization—not hex strings. The payment must have current

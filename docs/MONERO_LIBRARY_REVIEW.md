@@ -45,8 +45,8 @@ The Cuprate consensus-rules crate should nevertheless not be imported for this
 small predicate. It is a node-oriented, `std`-using crate with broad Cuprate and
 Monero dependencies, as shown by its
 [`Cargo.toml`](https://github.com/Cuprate/cuprate/blob/e3a869dd8cd68867adca7fddece077f4c90e07c4/consensus/rules/Cargo.toml#L13-L33).
-The existing Chainjump implementation is short, allocation-conscious, and
-covered by exact boundary and differential tests.
+The existing Chainjump implementation is narrow and covered by exact boundary
+and differential tests.
 
 A direct fixed-width `U256` implementation could be benchmarked independently
 if difficulty checking becomes material to guest cost. That would be a local
@@ -112,14 +112,14 @@ pruned Monero transaction parsing and transaction-ID calculation; see the
 monero-oxide
 [`transaction` implementation](https://github.com/monero-oxide/monero-oxide/blob/9e11f5c0f2b18ab821192efa427c863086b51379/monero-oxide/src/transaction.rs#L514-L593).
 
-That parser accepts the general transaction model and materializes its
-collections before Chainjump could enforce all of its limits. Chainjump instead
-requires version 2, `unlock_time == 0`, exactly 16 ring members per input,
-tagged outputs, RingCT type 6, canonical counts, and complete consumption of
-each supplied transaction part. Adopting the general parser would still require
-all of those postconditions and would materialize collections that Chainjump
-only scans for one selected output. It would therefore increase the guest
-dependency surface without eliminating the security-critical parser.
+That parser accepts and materializes the general transaction model. Chainjump
+instead requires version 2, `unlock_time == 0`, exactly 16 ring members per
+input, tagged outputs, RingCT type 6, canonical counts, and complete consumption
+of each supplied transaction part. Its narrow parser materializes only the
+supported outputs and additional transaction keys and scans the remaining
+fields needed by the predicate. Adopting the general parser would still require
+all of those postconditions and would therefore increase the guest dependency
+surface without eliminating the security-critical parser.
 
 The RingCT types similarly contain far more machinery than Chainjump needs.
 The guest only reads one encrypted amount and commitment and verifies one
@@ -169,8 +169,8 @@ interface.
 ### Platform support is not the objection
 
 monero-oxide supports `no_std` when configured appropriately. The decision not
-to adopt it is based on semantics, dependency breadth, allocation behavior, and
-missing narrow APIs, not an assertion that it cannot compile for a guest. Its
+to adopt it is based on semantics, dependency breadth, guest cost, and missing
+narrow APIs, not an assertion that it cannot compile for a guest. Its
 feature configuration is documented in its
 [`Cargo.toml`](https://github.com/monero-oxide/monero-oxide/blob/9e11f5c0f2b18ab821192efa427c863086b51379/monero-oxide/Cargo.toml#L18-L57).
 
@@ -198,7 +198,8 @@ predicate.
 Adoption should be reconsidered only if a candidate API:
 
 1. enforces the exact Chainjump input language and point-validity rules;
-2. applies Chainjump's bounds before allocation;
+2. preserves the single outer witness envelope without adding arbitrary
+   component limits;
 3. replaces, rather than wraps, the relevant security-critical custom code;
 4. supports the single-tuple outgoing-proof and single-leaf inclusion inputs;
 5. reduces measured SP1 cycles or ELF size; and

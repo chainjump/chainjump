@@ -387,10 +387,13 @@ All stdin may be visible to and retained by the remote prover. Keeping the witne
 
 The guest consumes exactly one SP1 private-input vector with `read_vec`. It has
 no second input path and does not pre-read the vector length through a raw
-syscall. The canonical witness decoder then rejects empty input, input above
-the guest's representable address space, malformed or out-of-bounds lengths,
-and trailing bytes. It imposes no smaller protocol-specific witness or
-transaction-component size limit.
+syscall. The canonical witness decoder rejects empty input, input longer than
+100,000,000 bytes, malformed or out-of-bounds lengths, and trailing bytes. All
+outer byte lengths and collection counts use little-endian `u32` framing. The
+single witness limit is a supported-input and 32-bit-framing safety envelope;
+it is not a Monero consensus rule and imposes no smaller transaction-component
+or parsed-collection limit. A conforming solver MUST reject an oversized
+witness before submitting it to a prover.
 
 The protocol witness contains only:
 
@@ -720,7 +723,7 @@ Before deployment, differential tests against the pinned Monero and official Ran
 - exact-or-revert settlement and expiration calls, including recipient failure, parent out-of-gas, guard-cleanup failure, retryability, and rollback of events, deletion, and `used_txid`; and
 - collateral conservation and event correctness when bids are replaced, refunded, deliberately forfeited, settled, or expired.
 
-The implementation must reject unsupported versions, trailing data, ambiguous encodings, unrepresentable or out-of-bounds framing lengths, excessive link counts, malformed inclusion paths, and any inclusion root or path shape inconsistent with the root and transaction count parsed from `hashing_blob(payment_block)`. Independent audits must cover the guest, Solidity state accounting, SP1 verifier integration, cryptography, economics, and privacy disclosures.
+The implementation must reject unsupported versions, trailing data, ambiguous encodings, an outer witness above 100,000,000 bytes, out-of-bounds framing lengths, excessive link counts, malformed inclusion paths, and any inclusion root or path shape inconsistent with the root and transaction count parsed from `hashing_blob(payment_block)`. Independent audits must cover the guest, Solidity state accounting, SP1 verifier integration, cryptography, economics, and privacy disclosures.
 
 The construction relies on these pinned Monero properties:
 

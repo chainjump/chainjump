@@ -7,7 +7,7 @@ evidence, not an independent security audit.
 ## Guest and predicate
 
 - `cargo fmt --all -- --check`: passed.
-- `cargo test --workspace --locked`: 33 passed, 0 failed, 1 deliberately
+- `cargo test --workspace --locked`: 34 passed, 0 failed, 1 deliberately
   ignored fixture-printer.
 - `cargo clippy --workspace --all-targets --locked -- -D warnings`: passed.
 - RustSec: no known vulnerabilities; one upstream unmaintained warning is
@@ -22,26 +22,27 @@ evidence, not an independent security audit.
   pinned derivation, amount, mask, output key, view tag, and commitment.
 - The official v2 coinbase fixture matched its complete 32-byte Monero-derived
   transaction ID, not only its four-byte filename prefix.
-- Regression witnesses above the removed transaction, collection, and total
-  witness caps passed, while malformed lengths, trailing data, and excessive
-  block-link counts continued to fail closed.
+- Regression witnesses above the removed transaction and collection caps but
+  below the single 100,000,000-byte witness envelope passed. A witness above
+  that release envelope, malformed lengths, trailing data, and excessive
+  block-link counts failed closed.
 - An incremental final-source Docker SP1 rebuild completed successfully and
   matched the retained ELF byte-for-byte.
-- ELF: 417,128 bytes; SHA-256
-  `1003ca12cad72aea5c0b6410de525f9daad75f8ba8c9822aa524a4e9f2d3c5ff`.
+- ELF: 420,624 bytes; SHA-256
+  `f18cd4835a3e14bfc5152d9750091600c1919f8ef0d2ba93a08d3d9ff0d2024f`.
 - Derived parent vkey:
-  `0x00ec7c95c56976d79bd183eadc35318d7f22eab92a28f7f5333e484958d8d809`.
+  `0x001eca13e2d00c9ce40de0137530f493c855e9af202cb22ee6b1f4da52a6006f`.
 
 The complete retained ELF was executed with the deterministic difficulty-one
 predicate fixture printed by `print_sp1_execution_fixture`. That execution ran
 one complete RandomX call and halted successfully. The emitted 320-byte journal
 exactly matched the native predicate result and the Solidity ABI fixture. The
 guest consumed its only input with one direct `read_vec` call and consumed
-6,467,334,164 cycles. The ELF is 1,848 bytes smaller than the preceding retained
+6,467,335,910 cycles. The ELF is 3,496 bytes larger than the preceding retained
 guest release.
 
-- Private fixture: 1,066 bytes; SHA-256
-  `73f9a66c2a31df35c8fd8638b85861b852229f3cf1a7249eb47351c0b2c806a1`.
+- Private fixture: 1,038 bytes; SHA-256
+  `ef6474dd95cca7e381a8b0bc6c72193dba8fe3c55c7d7337b6cd8effe56093ae`.
 - Public journal: 320 bytes; SHA-256
   `f4787ca5fc661e9af45e7f899c2f3b745561daefb7f1e26464ea6e326a5fa6a4`.
 
