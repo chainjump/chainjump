@@ -86,7 +86,7 @@ version-16 mainnet hashing blob. Unsupported versions and encodings fail closed.
 - metadata hash: none
 - CBOR metadata: disabled
 - `foundry.toml` SHA-256:
-  `659defbd2a20628ca023562f64ec5041db2c48dcff435677db3d629c215c9489`
+  `817705b84f9a52cdfd64239f9b9811aafc5c95f805863228efc5d780d148f435`
 
 `docs/GAS_DERIVATION.md` records the exact unlinked runtime size, digest,
 refund opcode sequence, and conservative threshold proof. Constructor

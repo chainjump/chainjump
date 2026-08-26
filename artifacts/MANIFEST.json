@@ -1,6 +1,6 @@
 {
   "schema": "chainjump-release-artifacts-v1",
-  "createdAtUtc": "2026-08-23",
+  "createdAtUtc": "2026-08-26",
   "program": {
     "name": "chainjump-program",
     "elf": "chainjump-program",
@@ -32,8 +32,8 @@
     "evmVersion": "prague",
     "viaIr": true,
     "optimizerRuns": 10000,
-    "unlinkedRuntimeBytes": 6107,
-    "unlinkedRuntimeKeccak256": "0xe5df6af0f7b1fe42210ad638f2229c1aa09c098ced6e5f0c4d74a67a77b91ad9",
+    "unlinkedRuntimeBytes": 6369,
+    "unlinkedRuntimeKeccak256": "0xca20326b75c9b3af6059540ed933d49742468da924a1eca5484182e8e2ca9753",
     "ethereumMainnetSp1Groth16Gateway": "0x397A5f7f3dBd538f23DE225B51f532c34448dA9B",
     "sp1CircuitVersion": "v6.1.0",
     "sp1Groth16VerifierHash": "0x4388a21c687fdd5f218d7e3d13190cac4c5355818d3605fd5fb811df468ee696",
