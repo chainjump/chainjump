@@ -8,9 +8,16 @@ artifact manifest.
 
 - Specification: [`SPECIFICATION.md`](../SPECIFICATION.md), version 0.4
 - Repository location: `SPECIFICATION.md`
-- SHA-256: `8675b2974a52a4de1f526aa7b192bcdfcad1201b229a9ed1cbb2e0b650e8d7ff`
+- SHA-256: `8b7bd322aa098bf77e862e281e8e55730025347675209c19aad867a898612c91`
 
 ## Guest inputs
+
+SP1 derives two identifiers from the same guest verifying key. Ethereum uses
+the BN254-compressed program vkey
+`0x001eca13e2d00c9ce40de0137530f493c855e9af202cb22ee6b1f4da52a6006f`;
+Succinct Network program registration and requests use the native digest
+`0x0f6509f13403273901bc026e530f493c42af4d7900b2c8bb4d63e9b452a6006f`.
+The release requester derives and checks both from the retained ELF.
 
 - SP1 guest/SDK version: `6.3.1`
 - Docker image: `ghcr.io/succinctlabs/sp1:v6.3.1`
@@ -55,6 +62,11 @@ A RustSec advisory scan on 2026-08-02 reported no known vulnerabilities in the
 `RUSTSEC-2025-0141`, for `bincode 1.3.3`. That crate is an upstream transitive
 dependency of the pinned `sp1-zkvm`/`sp1-lib` 6.3.1 stack; it is not selected
 directly by this project. Reassess the warning when upgrading SP1.
+
+The isolated `network-prover` host package has its own lockfile and directly
+uses `bincode 1.3.3` only to serialize SP1's public test stdin in the network
+wire format. That testing and release-evidence package is excluded from the
+guest source checksums and does not enter the guest ELF, vkey, or protocol.
 
 ## Monero sources and formats
 

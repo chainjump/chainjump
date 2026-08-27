@@ -32,12 +32,21 @@ test "$derived_vkey" = "$expected_vkey"
 
 Execute the complete ELF on the retained predicate fixture. The exact release
 ELF must have a fresh fulfilled parent proof, successful SP1 6.3.1 local
-verification, and successful read-only gateway call before deployment. The
-proof retained under `evidence/network-proof/` belongs to a superseded guest
-identity; it checks the gateway integration only and cannot satisfy this step.
+verification, and successful read-only gateway call before deployment. This
+gate was completed on 2026-08-27 and is retained under
+`evidence/current-network-proof/`. The proof under `evidence/network-proof/`
+belongs to a superseded guest identity; it cannot satisfy this step.
 A proof or vkey from that historical identity or from the standalone RandomX
 repository is not reusable. Any ELF change creates a new identity and requires
 a new parent proof.
+
+The isolated [`network-prover`](../network-prover/README.md) package performs
+this fixed-fixture execution, one explicitly capped Succinct Network request,
+local proof verification, and read-only Ethereum gateway call. It is testing
+and release-evidence tooling only: it plays no role in the Chainjump protocol,
+is not called or trusted by the guest or contract, and is separate from the
+production `chainjump-solver` requester. Follow its preflight and one-shot
+recovery procedure rather than submitting through an ad hoc SDK example.
 
 ## 2. Freeze the Solidity runtime
 

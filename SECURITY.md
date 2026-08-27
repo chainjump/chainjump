@@ -48,9 +48,15 @@ narrower and different trust model from a Monero light client.
 
 - Users must obtain the current Monero tip from independent endpoints and sign
   `minPaymentHeight` as one greater than the highest observed tip.
-- Solvers must preflight the exact address, network, amount, height, difficulty,
-  link budget, proving latency, EVM deadline, and replacement-refund behavior
-  before bidding.
+- Before bidding, solvers must validate the recipient exactly as the fixed guest
+  does: 95-character Base58 and checksum, configured mainnet standard-address or
+  subaddress prefix, canonical spend and view points, prime-order subgroup
+  membership, and nonidentity for both points. Monero wallet RPC
+  `validate_address` is not sufficient. A solver must reject the intent and must
+  not bid if any of these checks fails; validation after winning or paying is too
+  late.
+- Solvers must also preflight the amount, height, difficulty, link budget,
+  proving latency, EVM deadline, and replacement-refund behavior before bidding.
 - A solver must use a distinct Monero transaction ID per swap in this deployment.
 - A bidding address that cannot accept a 10,000-gas ETH call accepts permanent
   forfeiture risk when displaced.

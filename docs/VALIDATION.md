@@ -1,6 +1,6 @@
 # Validation record
 
-The following checks were completed on 2026-08-02 through 2026-08-23 UTC
+The following checks were completed on 2026-08-02 through 2026-08-27 UTC
 against the source and artifacts in this workspace. They are reproducibility
 evidence, not an independent security audit.
 
@@ -38,8 +38,11 @@ predicate fixture printed by `print_sp1_execution_fixture`. That execution ran
 one complete RandomX call and halted successfully. The emitted 320-byte journal
 exactly matched the native predicate result and the Solidity ABI fixture. The
 guest consumed its only input with one direct `read_vec` call and consumed
-6,467,335,910 cycles. The ELF is 3,496 bytes larger than the preceding retained
-guest release.
+6,467,335,910 cycles. A repeat metered execution through the isolated test-only
+`network-prover` client on 2026-08-27 produced the same journal and cycle count
+and measured 7,818,179,563 PGU. It used no key or network access and plays no
+role in the Chainjump protocol. The ELF is 3,496 bytes larger than the preceding
+retained guest release.
 
 - Private fixture: 1,038 bytes; SHA-256
   `ef6474dd95cca7e381a8b0bc6c72193dba8fe3c55c7d7337b6cd8effe56093ae`.
@@ -72,12 +75,40 @@ The deployment script completed an isolated chain-1 test deployment with the
 final constructor interface and valid sample parameters. No Ethereum
 transaction was broadcast and no funds were spent.
 
-## Current proof status
+Four optional Ethereum-mainnet fork tests pass when enabled: direct gateway and
+complete production-settlement paths for both the current and historical
+proofs. They passed through two independent RPC providers on 2026-08-27.
 
-No proof request was submitted for the current ELF/vkey, so there is no current
-parent proof or current PGU measurement. Vkey setup and complete guest execution
-were local and consumed no PROVE. The last recorded requester balance remains
-3.08331284851 PROVE; it was not queried or changed during this validation.
+## Current live proof and verifier integration
+
+One capped request was submitted for the exact current ELF and distinct
+Succinct Network program hash:
+
+- [request `0xf09870e6…08712beb`](https://explorer.succinct.xyz/request/0xf09870e6071c33d089d712c49fc8f90f13565842aa44d3526c880c5b08712beb)
+  was fulfilled on 2026-08-27 UTC;
+- the network reported exactly 6,467,335,910 cycles and 7,818,179,563 PGU,
+  matching the complete metered local execution;
+- SP1 6.3.1 local verification passed after the exact 320-byte journal matched;
+- the retained 2,013-byte SDK proof has SHA-256
+  `3527714c38d0c8eac9bb720d58045ccef2d0d2d588952b0e6f5d33b0366e28e6`;
+- read-only chain-1 `eth_call` verification passed through two independent RPC
+  providers at the canonical Groth16 gateway; and
+- the current-proof Foundry fork tests passed through both providers, repeating
+  direct gateway verification and exercising complete create, bid, settlement,
+  txid-consumption, cleanup, and payout against the production contract.
+
+The requester balance moved from 39.046965468800847946 to
+38.599204460982668383 PROVE, an exact cost of 0.447761007818179563 PROVE. The
+request's signed worst case was 8.947761 PROVE under an explicit 10-PROVE
+operator cap. All current evidence and checksums are retained in
+`evidence/current-network-proof/`.
+
+During the first live registration preflight, validation exposed that SP1's
+BN254-compressed Ethereum vkey and native Succinct Network VK hash are distinct
+identifiers for the same key. No proof request had yet been signed or submitted.
+The isolated requester and production solver now derive, pin, and use each only
+in its correct domain. A separate offline test derives both identities from the
+exact ELF.
 
 ## Historical live verifier integration
 

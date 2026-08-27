@@ -24,6 +24,9 @@ and privacy disclosures before real funds are used.
   the canonical SP1 Groth16 gateway.
 - `contracts/test`: unit, fuzz, callback/reentrancy, gas-regression, invariant,
   cross-language journal, and live-gateway fork tests.
+- `network-prover`: an isolated pre-deployment proof requester for testing and
+  release evidence only. It plays no role in the Chainjump protocol and is not
+  used or trusted by the guest, contract, or production solver.
 
 The current local validation record and clearly separated historical
 live-proof/gateway evidence are in [docs/VALIDATION.md](docs/VALIDATION.md).
@@ -48,6 +51,13 @@ does **not** prove that the blocks are on Monero's canonical chain, that the key
 is Monero's epoch key, that transaction inputs/signatures/range proofs are valid,
 or that the output is spendable on the canonical chain. It is not a Monero light
 client. See [SECURITY.md](SECURITY.md) before using the code.
+
+Only guest-compatible recipient addresses are supported: 95-character mainnet
+standard addresses or subaddresses whose spend and view points are canonically
+encoded, prime-order, and nonidentity. A solver must run the exact guest-compatible
+validator and reject the intent before bidding if any address check fails;
+Monero wallet RPC `validate_address` alone is insufficient. The complete
+pre-bid requirement is specified in [SPECIFICATION.md](SPECIFICATION.md#21-intent-terms).
 
 ## Pinned dependencies
 
@@ -118,14 +128,27 @@ The current release identity is:
 | ELF size | 420,624 bytes |
 | ELF SHA-256 | `f18cd4835a3e14bfc5152d9750091600c1919f8ef0d2ba93a08d3d9ff0d2024f` |
 | Parent vkey | `0x001eca13e2d00c9ce40de0137530f493c855e9af202cb22ee6b1f4da52a6006f` |
-| Local execution | 6,467,335,910 cycles; exact 320-byte journal matched |
+| Succinct Network VK hash | `0x0f6509f13403273901bc026e530f493c42af4d7900b2c8bb4d63e9b452a6006f` |
+| Local execution | 6,467,335,910 cycles; 7,818,179,563 PGU; exact 320-byte journal matched |
 
 `artifacts/MANIFEST.json` binds those values to the source, toolchain, RandomX,
 Monero, Solidity, and verifier pins used for this build.
 
-No proof has been generated for the current identity. No proving request was
-submitted while producing these artifacts. The retained mainnet proof below is
-historical and belongs only to ELF
+The current identity has one fulfilled mainnet proof:
+
+| Item | Value |
+| --- | --- |
+| [Network request](https://explorer.succinct.xyz/request/0xf09870e6071c33d089d712c49fc8f90f13565842aa44d3526c880c5b08712beb) | `0xf09870e6…08712beb` |
+| Execution | 6,467,335,910 cycles; 7,818,179,563 PGU |
+| [SDK proof](evidence/current-network-proof/proof.bin) | 2,013 bytes; SHA-256 `3527714c38d0c8eac9bb720d58045ccef2d0d2d588952b0e6f5d33b0366e28e6` |
+| [EVM proof](evidence/current-network-proof/proof-evm.hex) | 356 decoded bytes |
+| Cost | 0.447761007818179563 PROVE |
+| Verification | SP1 local verification, two Ethereum-mainnet gateway calls, and current-proof production settlement fork tests passed |
+
+Full current request, identity, cost, verification, and checksum evidence is in
+[evidence/current-network-proof/README.md](evidence/current-network-proof/README.md).
+
+The retained mainnet proof below is historical and belongs only to ELF
 `b62845cf…74f27a52` / vkey `0x00a52d9a…5e0da2`:
 
 | Item | Value |
@@ -141,9 +164,9 @@ Full historical request, cost, diagnostic, and checksum evidence is in
 
 ## Deploy
 
-Deployment is intentionally a separate, explicit operation. It requires a new
-proof for the current parent vkey, selected immutable economic parameters, an
-Ethereum mainnet RPC endpoint, and a funded deployer key. Follow
+Deployment is intentionally a separate, explicit operation. The current parent
+proof gate above is complete; deployment still requires selected immutable
+economic parameters, an Ethereum mainnet RPC endpoint, and a funded deployer key. Follow
 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md); do not deploy solely from the quick
 commands in this README.
 

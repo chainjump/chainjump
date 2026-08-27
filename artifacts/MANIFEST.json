@@ -8,6 +8,7 @@
     "elfSha256": "f18cd4835a3e14bfc5152d9750091600c1919f8ef0d2ba93a08d3d9ff0d2024f",
     "vkeyFile": "chainjump-program.vkey",
     "vkey": "0x001eca13e2d00c9ce40de0137530f493c855e9af202cb22ee6b1f4da52a6006f",
+    "succinctNetworkVkHash": "0x0f6509f13403273901bc026e530f493c42af4d7900b2c8bb4d63e9b452a6006f",
     "publicValuesEncoding": "abi.encode(bytes32,bytes,uint64,uint64,uint128,bytes32)",
     "publicValuesBytes": 320,
     "maximumPrivateHintBytes": 100000000
@@ -22,7 +23,7 @@
   },
   "sourcePins": {
     "protocolVersion": "0.4",
-    "protocolSpecificationSha256": "8675b2974a52a4de1f526aa7b192bcdfcad1201b229a9ed1cbb2e0b650e8d7ff",
+    "protocolSpecificationSha256": "8b7bd322aa098bf77e862e281e8e55730025347675209c19aad867a898612c91",
     "cargoLockSha256": "a28f5f47522dff5e6cb1ba6898a0954cc6aac04d18302e3d8ac76768b19a34bc",
     "randomxSp1GitRevision": "a7de1d52c5d2c507f7c8bd6cbaa95f3fa52a8b0a",
     "moneroGitRevision": "25baaafad81a6e202a0cb5ee6df0b2c9b8a6ec64"
@@ -41,6 +42,7 @@
   },
   "localExecution": {
     "cycles": 6467335910,
+    "pgu": 7818179563,
     "privateInputBytes": 1038,
     "privateInputSha256": "ef6474dd95cca7e381a8b0bc6c72193dba8fe3c55c7d7337b6cd8effe56093ae",
     "publicValuesBytes": 320,
@@ -48,9 +50,21 @@
     "guestExitCode": 0
   },
   "networkProof": {
-    "currentProgramProofRetained": false,
-    "currentProgramRequestsSubmitted": 0,
-    "proveSpentForCurrentProgramWei": "0",
+    "currentProgramProofRetained": true,
+    "currentProgramRequestsSubmitted": 1,
+    "proveSpentForCurrentProgramWei": "447761007818179563",
+    "currentEvidenceDirectory": "../evidence/current-network-proof",
+    "currentProgramNetworkVkHash": "0x0f6509f13403273901bc026e530f493c42af4d7900b2c8bb4d63e9b452a6006f",
+    "currentRequestId": "0xf09870e6071c33d089d712c49fc8f90f13565842aa44d3526c880c5b08712beb",
+    "currentProofBytes": 2013,
+    "currentProofSha256": "3527714c38d0c8eac9bb720d58045ccef2d0d2d588952b0e6f5d33b0366e28e6",
+    "currentEvmProofDecodedBytes": 356,
+    "currentEvmProofTextSha256": "6e91bd9b0b93a7600a20b88a4daa6094eafc3c2aea54b37807c7dd7caf1ec678",
+    "currentNetworkCycles": 6467335910,
+    "currentNetworkPgu": 7818179563,
+    "currentLocalVerificationPassed": true,
+    "currentEthereumMainnetGatewayCallPassed": true,
+    "currentProductionSettlementForkPassed": true,
     "historicalEvidenceDirectory": "../evidence/network-proof",
     "historicalProgramElfSha256": "b62845cfe982f5b6f3706b68d9b212579f31d4dc993f4a964068944474f27a52",
     "historicalProgramVkey": "0x00a52d9a646c0278860d0999fde491673e9990c57a9d7d7c478dbed5bd5e0da2",

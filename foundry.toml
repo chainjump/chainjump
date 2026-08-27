@@ -11,6 +11,9 @@ optimizer_runs = 10_000
 via_ir = true
 bytecode_hash = "none"
 cbor_metadata = false
+# Deployment-script tests mutate process-wide environment variables. Run test
+# cases serially so one case cannot overwrite another case's deployment inputs.
+threads = 1
 # Preserve Foundry's defaults and allow the intentional best-effort refund CALL.
 ignored_error_codes = [
     "license",
