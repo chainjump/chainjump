@@ -8,7 +8,11 @@ artifact manifest.
 
 - Specification: [`SPECIFICATION.md`](../SPECIFICATION.md), version 0.5
 - Repository location: `SPECIFICATION.md`
-- SHA-256: `4d4da5b9c69f2c3a6434c6ff63f565fb1cabfc2fa7b66849fb192d8f31496a07`
+- SHA-256: `49c5cf798527382f113b9d0de82719efa94091fc73d340361a521e4fb999bf10`
+
+The recipient-bound output nullifier changes the specification and Solidity
+runtime while preserving every guest source checksum, the retained ELF, and
+both verification-key identifiers.
 
 ## Guest inputs
 

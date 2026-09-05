@@ -89,7 +89,7 @@ contract SP1GatewayForkTest is Test {
 
         assertEq(winner.balance, winnerBalanceBefore);
         assertFalse(swap.usedTxid(txid));
-        assertFalse(swap.usedOutputKey(outputKey));
+        assertFalse(swap.usedOutputKey(keccak256(abi.encode(recipient, outputKey))));
         assertEq(swap.getSwap(FIXTURE_SWAP_ID).bestSolver, winner);
     }
 

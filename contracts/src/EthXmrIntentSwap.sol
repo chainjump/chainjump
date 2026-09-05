@@ -46,9 +46,10 @@ contract EthXmrIntentSwap {
     uint256 public intentCounter;
     mapping(bytes32 swapId => LiveSwap swap) private _liveSwaps;
     mapping(bytes32 txid => bool consumed) public usedTxid;
-    // Block griefing where a solver reuses a spent output's key in a fresh transaction
-    // and collects ETH while leaving the recipient with unspendable XMR.
-    mapping(bytes32 outputKey => bool consumed) public usedOutputKey;
+    /// @notice Consumed keccak256(abi.encode(recipientAddress, outputKey)) values.
+    /// @dev Reject repeated keys for one recipient without letting another recipient
+    ///      consume that recipient's output through a different swap.
+    mapping(bytes32 nullifier => bool consumed) public usedOutputKey;
     uint256 private _reentrancyStatus;
 
     event IntentCreated(
@@ -210,7 +211,8 @@ contract EthXmrIntentSwap {
         if (block.timestamp < swap.auctionEndTimestamp) revert AuctionNotEnded();
         if (block.timestamp >= swap.deadlineTimestamp) revert SettlementDeadlineReached();
         if (usedTxid[txid]) revert TransactionAlreadyUsed();
-        if (usedOutputKey[outputKey]) revert OutputAlreadyUsed();
+        bytes32 nullifier = keccak256(abi.encode(swap.recipientAddress, outputKey));
+        if (usedOutputKey[nullifier]) revert OutputAlreadyUsed();
 
         bytes memory publicValues = abi.encode(
             swapId,
@@ -232,7 +234,7 @@ contract EthXmrIntentSwap {
         uint256 principal = swap.ethPrincipal;
         uint256 payout = principal + (principal * BOND_BPS) / 10_000;
         usedTxid[txid] = true;
-        usedOutputKey[outputKey] = true;
+        usedOutputKey[nullifier] = true;
         delete _liveSwaps[swapId];
         emit SwapSettled(swapId, txid);
         _sendEthExact(winner, payout);

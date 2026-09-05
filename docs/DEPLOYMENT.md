@@ -46,6 +46,12 @@ correction also changes the guest identity while preserving that ABI and the
 the matching solver release; an existing immutable deployment cannot adopt the
 new guest through a client update.
 
+The recipient-bound output nullifier additionally changes contract behavior:
+`usedOutputKey(bytes32)` now takes
+`keccak256(abi.encode(recipientAddress, outputKey))`. Use a new contract deployment
+and the matching solver lookup. This change preserves the guest ELF, vkeys,
+352-byte journal, and settlement ABI; it does not require rebuilding the guest.
+
 The isolated [`network-prover`](../network-prover/README.md) package performs
 this fixed-fixture execution, one explicitly capped Succinct Network request,
 local proof verification, and read-only Ethereum gateway call. It is testing

@@ -139,7 +139,7 @@ Global state is limited to:
 intent_counter
 mapping(swap_id => LiveSwap) live_swaps
 mapping(bytes32 txid => bool) used_txid
-mapping(bytes32 output_key => bool) used_output_key
+mapping(bytes32 recipient_output_nullifier => bool) used_output_key
 reentrancy_status
 ```
 
@@ -211,7 +211,8 @@ Anyone may call `settle`; the ETH recipient is always the recorded winner. The c
 best_solver != address(0)
 auction_end_timestamp <= block.timestamp < deadline_timestamp
 used_txid[txid] == false
-used_output_key[output_key] == false
+recipient_output_nullifier = keccak256(abi.encode(recipient_address, output_key))
+used_output_key[recipient_output_nullifier] == false
 valid proof for the exact contract-reconstructed public values
 ```
 
@@ -219,7 +220,7 @@ After proof verification, the contract caches `best_solver` and `eth_principal`,
 
 ```text
 used_txid[txid] = true
-used_output_key[output_key] = true
+used_output_key[recipient_output_nullifier] = true
 delete live_swaps[swap_id]
 emit SwapSettled(swap_id, txid)
 send_eth_exact(cached_winner, cached_eth_principal + cached_solver_bond)
@@ -319,7 +320,7 @@ The resulting transfer invariants are:
 
 ```text
 successful replacement => new bidder recorded and old bidder refunded or deliberately forfeited
-successful settlement  => swap deleted, txid and output key consumed, and winner paid
+successful settlement  => swap deleted, txid and recipient/output pair consumed, and winner paid
 successful expiration  => swap deleted and user paid
 ```
 
@@ -560,13 +561,15 @@ The multiplication must not truncate to 256 bits.
 
 ### 7.1 Transaction and output single use
 
-The deployment permits one successful settlement per exact Monero transaction ID and per selected output public key. `settle` checks and sets `used_txid[txid]` and `used_output_key[output_key]`, deletes the swap, and fixes the winner's payment before making the exact-or-revert external transfer. If that transfer or any later operation reverts, both nullifier writes and the swap deletion revert too.
+The deployment permits one successful settlement per exact Monero transaction ID and per exact recipient/selected-output-key pair. `settle` computes `recipient_output_nullifier = keccak256(abi.encode(recipient_address, output_key))`, checks and sets `used_txid[txid]` and `used_output_key[recipient_output_nullifier]`, deletes the swap, and fixes the winner's payment before making the exact-or-revert external transfer. If that transfer or any later operation reverts, both nullifier writes and the swap deletion revert too. The public getter `usedOutputKey(bytes32)` accepts this hash, not the raw output key. Its ABI selector is unchanged.
 
-Different funded Monero transactions can contain the same output public key, whose spend produces the same key image. A fresh txid therefore does not establish an additional spendable payment. The output-key nullifier prevents reusing an output already consumed by a successful swap, even under a fresh txid and swap-bound proof. It is keyed solely by the output key, independently of swap ID, txid, and recipient address. Repeated payments to the same address with distinct output keys remain supported.
+Different funded Monero transactions can contain the same output public key, whose spend produces the same key image. A fresh txid therefore does not establish an additional spendable payment. The output-key nullifier prevents reusing an output already consumed by a successful swap for the same recipient, even under a fresh txid and swap-bound proof. It binds the exact 95 recipient bytes and canonical output key using standard ABI encoding, independently of swap ID and txid. Repeated payments to the same address with distinct output keys remain supported.
 
-This protection covers only selected outputs consumed by successful settlements in this deployment. Collisions with payments never consumed here, including external payments, unselected outputs, failed or expired swaps, and other deployments, are outside this protocol guarantee. No global Monero output history or spent-key-image proof is claimed.
+Recipient binding prevents a chosen-address grief: an attacker can construct a different recipient whose payment derives another swap's output key and settle it first. A global output-key mapping would then block the original solver. The two recipient/output pairs now have distinct nullifiers. The contract derives the recipient from live state, and the existing public journal authenticates both fields; the guest, witness, and journal need no change.
 
-If two live swaps present the same `txid`, EVM ordering lets only the first successful settlement consume it. The same rule applies when two distinct txids present one output key. The other swap remains live and may use a payment with unused transaction and output identities before its deadline timestamp. A settlement whose ETH payout reverts consumes neither nullifier. Invalid proofs, late proofs, no-bid expiration, and default consume neither nullifier.
+This protection covers only selected outputs consumed by successful settlements for the same exact recipient in this deployment. Collisions across different recipients and with payments never consumed here, including external payments, unselected outputs, failed or expired swaps, and other deployments, are outside this protocol guarantee. No global Monero output history, output uniqueness, or spent-key-image proof is claimed.
+
+If two live swaps present the same `txid`, EVM ordering lets only the first successful settlement consume it, regardless of recipient. The same rule applies when two distinct txids present one output key for the same recipient. The other swap remains live and may use a payment with an unused transaction ID and recipient/output pair before its deadline timestamp. A settlement whose ETH payout reverts consumes neither nullifier. Invalid proofs, late proofs, no-bid expiration, and default consume neither nullifier.
 
 For multiple swaps intended to settle in the same deployment, a conforming solver MUST use one distinct Monero transaction ID and selected output key per swap and MUST NOT batch those swap payments into separate outputs of one Monero transaction. The first successful settlement would consume the shared `txid` and make every other settlement using it fail. Unrelated change or non-protocol outputs in a transaction remain permitted.
 
@@ -577,7 +580,7 @@ Hashing `txid` into a second nullifier adds no uniqueness and is omitted. Single
 The replay controls solve different problems:
 
 - `used_txid` prevents a transaction already consumed by this deployment from settling again.
-- `used_output_key` prevents a selected output already consumed here from settling again under another txid.
+- `used_output_key` prevents a selected output already consumed here for the same recipient from settling again under another txid.
 - The swap-bound OutProof message prevents reuse of a harvested outgoing proof without the transaction key.
 - When `min_payment_height` exceeds an old payment's inclusion height, the height comparison prevents that payment from using its original block and existing descendants at zero new target-search cost.
 
@@ -587,7 +590,7 @@ None proves canonical freshness. The original sender can generate a new message 
 
 One qualifying `(randomx_key, hashing_blob(work_block))` pair may cover several distinct payment transactions committed by the same linked history. This is deliberate block-shared security. There is no `used_work` mapping.
 
-Consequently, thresholds are not additive. If one result covers several swaps, the native search need only meet the largest `randomx_difficulty`, not the sum. The protocol imposes no aggregate escrow-value cap on work reuse. A successful settlement pays the bond with the escrow, and only the separate ZK cost remains per swap. Each swap still requires its own proof, unused `txid`, and unused selected output key.
+Consequently, thresholds are not additive. If one result covers several swaps, the native search need only meet the largest `randomx_difficulty`, not the sum. The protocol imposes no aggregate escrow-value cap on work reuse. A successful settlement pays the bond with the escrow, and only the separate ZK cost remains per swap. Each swap still requires its own proof, unused `txid`, and unused recipient/output pair.
 
 Making work single-use would add a public work identifier and permanent mapping, limit honest throughput to roughly one settlement per qualifying Monero block, and create races among already-paid solvers. That is incompatible with the minimal, smooth base protocol. A separate isolated-security deployment may add `used_work[hash(randomx_key, hashing_blob(work_block))]` if independent per-swap work is required.
 

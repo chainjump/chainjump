@@ -13,10 +13,10 @@ schedule requires a fresh derivation and deployment.
 
 ## Generated refund sequence
 
-The unlinked deployed bytecode is 6,224 bytes and has Keccak-256 digest:
+The unlinked deployed bytecode is 6,259 bytes and has Keccak-256 digest:
 
 ```text
-0x38d317a534806aa2514beee0dcfedc0a7b412a272148c5bb33d2d672f6bf253b
+0xe21a02a2fa88f6b3208c3d043b3ee3be0f531ba180d927c4ec45bbb42f5d1f13
 ```
 
 The source uses an ordinary low-level Solidity call:
@@ -31,34 +31,39 @@ payable(oldSolver).call{
 The relevant compiler output is:
 
 ```text
-00000aa7: GAS
-00000aa8: PUSH3 0x0186a0       # 100,000
-00000aac: DUP2
-00000aad: LT
-00000aae: PUSH2 0x0ad3
-00000ab1: JUMPI
-00000ab2: POP
-00000ab3: PUSH0
-00000ab4: DUP1
-00000ab5: DUP1
-00000ab6: PUSH2 0x0a73        # leader-update continuation
-00000ab9: SWAP7
-00000aba: SWAP6
-00000abb: SWAP5
-00000abc: DUP2
-00000abd: SWAP5
-00000abe: PUSH2 0x2710        # requested child gas = 10,000
-00000ac1: CALL
-00000ac2: POP                 # ignore success
-00000ac3: PUSH2 0x0aca
-00000ac6: PUSH2 0x16f2        # collect bounded return data
-00000ac9: JUMP
+00000a2a: GAS
+00000a2b: PUSH3 0x0186a0       # 100,000
+00000a2f: DUP2
+00000a30: LT
+00000a31: PUSH2 0x0a56
+00000a34: JUMPI
+00000a35: POP
+00000a36: PUSH0
+00000a37: DUP1
+00000a38: DUP1
+00000a39: PUSH2 0x09f6        # leader-update continuation
+00000a3c: SWAP7
+00000a3d: SWAP6
+00000a3e: SWAP5
+00000a3f: DUP2
+00000a40: SWAP5
+00000a41: PUSH2 0x2710        # requested child gas = 10,000
+00000a44: CALL
+00000a45: POP                 # ignore success
+00000a46: PUSH2 0x0a4d
+00000a49: PUSH2 0x1675        # collect bounded return data
+00000a4c: JUMP
 
-000016f2: JUMPDEST
-000016f3: RETURNDATASIZE
+00001675: JUMPDEST
+00001676: RETURNDATASIZE
 ...
-0000171a: RETURNDATACOPY
+0000169d: RETURNDATACOPY
 ```
+
+The recipient-bound nullifier changes settlement code and shifts these bytecode
+offsets. The refund sequence retains the same operations, so the 53-gas
+pre-CALL cost and conservative bounds below remain valid. The replacement,
+return-data, and cleanup regressions pass against this runtime.
 
 Constructor immutables change bytes elsewhere in deployed runtime, so a final
 deployment manifest must record the actual on-chain runtime hash. The test

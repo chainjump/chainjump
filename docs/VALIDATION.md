@@ -1,5 +1,32 @@
 # Validation record
 
+## Recipient-bound output nullifier (2026-09-05 UTC)
+
+Settlement now consumes `keccak256(abi.encode(recipientAddress, outputKey))`.
+The transaction-ID nullifier remains global within the deployment. All guest
+source checksums, the retained ELF, both vkeys, and the 352-byte journal are
+unchanged; no guest rebuild or proof generation was needed for this change.
+
+- `forge test`: 42 passed, 0 failed. The four optional mainnet fork tests were
+  skipped because `ETHEREUM_MAINNET_RPC_URL` was not configured.
+- The new regression settles a duplicate key for another recipient first and
+  then successfully settles the original swap. It also confirms that a shared
+  txid is still rejected across recipients. Existing tests retain same-recipient
+  replay rejection, fresh-output acceptance, proof binding, and rollback of both
+  nullifiers on failed proof verification or payout.
+- A fixed hash vector checks the exact `abi.encode(bytes,bytes32)` encoding
+  against the solver's matching Rust fixture.
+- Solidity formatting and lint passed. Both invariants passed with 512 runs and
+  65,536 handler calls each, with zero handler reverts.
+- The runtime is 6,259 bytes, Keccak-256
+  `0xe21a02a2fa88f6b3208c3d043b3ee3be0f531ba180d927c4ec45bbb42f5d1f13`.
+  The regenerated refund sequence retains its prior gas bounds; the updated
+  offsets and derivation are in `docs/GAS_DERIVATION.md`.
+
+Deployment is deferred. A new contract and matching solver lookup are required;
+existing immutable deployments keep their original nullifier semantics. The
+records below describe earlier source revisions.
+
 ## RandomX v0.1.1 compatibility (2026-09-05 UTC)
 
 The current guest links the corrected RandomX v0.1.1 release at

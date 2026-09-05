@@ -31,10 +31,11 @@ and privacy disclosures before real funds are used.
 The current local validation record and clearly separated historical
 live-proof/gateway evidence are in [docs/VALIDATION.md](docs/VALIDATION.md).
 
-The contract consumes both the Monero txid and the authenticated selected output
-key. This blocks duplicate-output burning across successful settlements in this
-deployment while preserving unrestricted recipient-address reuse. Payments never
-consumed by this deployment are outside that guarantee.
+The contract consumes the Monero txid and
+`keccak256(abi.encode(recipientAddress, outputKey))` on successful settlement.
+Repeated output keys are rejected for the same recipient, while a settlement
+for a different recipient cannot consume that recipient's output key. This is
+not a guarantee of global Monero output uniqueness or spendability.
 
 The successful path is:
 
