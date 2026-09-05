@@ -28,11 +28,11 @@ spending; this list is test assignment policy, not a Chainjump protocol rule.
 ## Pinned release identity
 
 ```text
-ELF SHA-256:       be153ce017264b9724a3111fa2d166d24cec7e224f8528c3503a7e975c592bac
-program vkey:      0x00082a4e871fc33f65857ef2f7359e295511b247b49b872260fd3b924b1ad656
-network VK hash:   0x0415274347f0cfd930afde5e7359e295288d923d526e1c8941fa77244b1ad656
-local cycles:      6,467,336,252
-local PGU:         7,818,180,139
+ELF SHA-256:       69bf56208584b9c9ae04468c51211c8adc3aae309060c256b0cae498324c67b6
+program vkey:      0x001b23c8e36754d79a501db878ef6c9e79ed97901e108b243d3564550a0bee1d
+network VK hash:   0x0d91e47159d535e64a03b70f0ef6c9e74f6cbc8078422c907a6ac8aa0a0bee1d
+local cycles:      6,467,340,508
+local PGU:         7,818,182,372
 request cap:       8,000,000,000 cycles
 request PGU cap:   10,000,000,000 PGU
 public journal:    352 bytes
@@ -90,7 +90,7 @@ target/release/chainjump-network-prover execute \
 ```
 
 `execute` checks the exact 352-byte journal, instruction count, and
-7,818,180,139-PGU measurement. It performs no network access, program
+7,818,182,372-PGU measurement. It performs no network access, program
 registration, proof generation, or paid request. `prove` repeats the same
 complete local execution immediately before authorizing its one network
 request.

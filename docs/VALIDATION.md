@@ -1,6 +1,42 @@
 # Validation record
 
-## Output-key nullifier release (v0.5, 2026-09-05 UTC)
+## RandomX v0.1.1 compatibility (2026-09-05 UTC)
+
+The current guest links the corrected RandomX v0.1.1 release at
+`957851b4b16a961c350cb45dab11f5409bcda407`. The contract, private witness,
+352-byte public journal, and output-key nullifier behavior are unchanged.
+
+- Two locked SP1 6.3.1 Docker builds, including a separate checkout with a
+  fresh target directory, produced the same 421,160-byte guest, SHA-256
+  `69bf56208584b9c9ae04468c51211c8adc3aae309060c256b0cae498324c67b6`.
+  Cargo requires RandomX version 0.1.1 and the lockfile updates only the four
+  RandomX workspace packages. Source and artifact checksums bind this build.
+- All 35 native protocol tests passed, with the fixture printer deliberately
+  ignored. Workspace formatting and strict Clippy passed. RandomX's release
+  workspace suite passed all 45 tests, with one deliberately ignored deep audit.
+- All 44 contract tests passed, including both invariants and four read-only
+  mainnet fork tests with historical proofs. Solidity formatting and lint passed.
+- The complete rebuilt guest executed locally and matched the retained
+  352-byte journal exactly. It measured 6,467,340,508 cycles and 7,818,182,372
+  PGU, within the existing 8-billion-cycle and 10-billion-PGU limits. The
+  temporary inspection program used one SP1 gas-trace slot and was removed
+  from source after measurement.
+- Local SP1 key setup derived both release identities from the rebuilt ELF;
+  their exact values and execution measurements are in `artifacts/MANIFEST.json`.
+- All 12 isolated requester tests passed, including the independent identity
+  derivation check. Its release executable built and strict release Clippy
+  passed. The CLI accepts the corrected artifact and rejects the preceding
+  output-key guest by its ELF hash, without network access.
+
+No proof generation, paid request, Ethereum/Monero transaction, or deployment
+was performed. The corrected combined guest still requires its own fresh
+fulfilled proof and local/gateway verification before deployment. The
+standalone RandomX proof and historical Chainjump proofs cannot satisfy that gate.
+
+## Original output-key nullifier build (v0.5, 2026-09-05 UTC)
+
+This section records the preceding build against RandomX v0.1.0. Its guest
+identity and measurements are historical and are superseded by the record above.
 
 These checks cover the authenticated output key added to the guest journal and
 the deployment-wide `usedOutputKey` settlement nullifier. They are engineering

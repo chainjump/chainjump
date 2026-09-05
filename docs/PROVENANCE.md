@@ -6,17 +6,17 @@ artifact manifest.
 
 ## Protocol source
 
-- Specification: [`SPECIFICATION.md`](../SPECIFICATION.md), version 0.4
+- Specification: [`SPECIFICATION.md`](../SPECIFICATION.md), version 0.5
 - Repository location: `SPECIFICATION.md`
-- SHA-256: `8b7bd322aa098bf77e862e281e8e55730025347675209c19aad867a898612c91`
+- SHA-256: `4d4da5b9c69f2c3a6434c6ff63f565fb1cabfc2fa7b66849fb192d8f31496a07`
 
 ## Guest inputs
 
 SP1 derives two identifiers from the same guest verifying key. Ethereum uses
 the BN254-compressed program vkey
-`0x001eca13e2d00c9ce40de0137530f493c855e9af202cb22ee6b1f4da52a6006f`;
+`0x001b23c8e36754d79a501db878ef6c9e79ed97901e108b243d3564550a0bee1d`;
 Succinct Network program registration and requests use the native digest
-`0x0f6509f13403273901bc026e530f493c42af4d7900b2c8bb4d63e9b452a6006f`.
+`0x0d91e47159d535e64a03b70f0ef6c9e74f6cbc8078422c907a6ac8aa0a0bee1d`.
 The release requester derives and checks both from the retained ELF.
 
 - SP1 guest/SDK version: `6.3.1`
@@ -24,24 +24,30 @@ The release requester derives and checks both from the retained ELF.
 - Image digest:
   `sha256:0942a27dbe8e38f4b14f3732e779df4027b17bde93e9fbc9e8c773c15eb63400`
 - `Cargo.lock` SHA-256:
-  `a28f5f47522dff5e6cb1ba6898a0954cc6aac04d18302e3d8ac76768b19a34bc`
+  `f2fbe63b5a84bc50ca706bf0b6fa05a2351f3efdad952e2a12baabeb06d834e4`
 - Vkey CLI: installed `cargo-prove` from the exact `v6.3.1` tag,
   commit `8252c2905ce32964df68248117015c61ebb854db`, binary SHA-256
   `e21aa7bd13ace2049ca5115ba89236cbf1d3cf716aa6dafc35c10fab6ac7e969`
 - Adjacent `randomx-sp1` revision:
-  `a7de1d52c5d2c507f7c8bd6cbaa95f3fa52a8b0a`
-- Adjacent description at build: `v0.1.0-1-ga7de1d5`, clean worktree
+  `957851b4b16a961c350cb45dab11f5409bcda407`
+- Adjacent description at build: `v0.1.1`, clean worktree
 
-The Cargo dependency is a relative path, so a source checkout alone does not
-cryptographically pin it. Reproduction requires checking out that exact clean
-revision as a sibling named `randomx-sp1`. The Docker build must receive their
-common parent through `--workspace-directory`; the default single-repository
-mount cannot resolve the dependency.
+Cargo requires version 0.1.1 to reject older sibling checkouts. The dependency
+is a relative path, so its version alone does not cryptographically pin it.
+Reproduction requires checking out that exact clean revision as a sibling named
+`randomx-sp1`. The Docker build must receive their common parent through
+`--workspace-directory`; the default single-repository mount cannot resolve
+the dependency.
 
 The RandomX dependency is treated as trusted for this implementation. Its
 repository retains its own differential corpus, reproducible standalone ELF,
 vkey, live-network proof, and attribution. None of that standalone program
 identity transfers to this parent guest.
+
+Version 0.1.1 corrects superscalar high-multiply register reuse and instruction
+group parameters. Its `hash(key, blob)` API is unchanged, but the corrected
+implementation requires a rebuilt Chainjump ELF and new program identities.
+The 352-byte output-key journal and private witness encoding are unchanged.
 
 Difficulty arithmetic uses `num-bigint` 0.4.8 with default features disabled,
 locked to crates.io checksum

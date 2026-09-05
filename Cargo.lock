@@ -737,14 +737,14 @@ dependencies = [
 
 [[package]]
 name = "randomx-softfp"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "softfloat",
 ]
 
 [[package]]
 name = "randomx-sp1"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "blake2b_simd",
  "randomx-softfp",
@@ -753,14 +753,14 @@ dependencies = [
 
 [[package]]
 name = "randomx-sp1-argon2"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "blake2b_simd",
 ]
 
 [[package]]
 name = "randomx-sp1-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "blake2b_simd",
  "randomx-sp1-argon2",

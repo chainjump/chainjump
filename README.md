@@ -66,11 +66,11 @@ pre-bid requirement is specified in [SPECIFICATION.md](SPECIFICATION.md#21-inten
 
 ## Pinned dependencies
 
-The guest uses the adjacent trusted `../randomx-sp1` checkout at commit
-`a7de1d52c5d2c507f7c8bd6cbaa95f3fa52a8b0a`. The executable library source at
-that revision is unchanged from the reviewed v0.1.0 release lineage. The path
-dependency is intentional: a reproducible Docker build must mount both sibling
-repositories. Full provenance is in [docs/PROVENANCE.md](docs/PROVENANCE.md).
+The guest uses the adjacent trusted `../randomx-sp1` v0.1.1 checkout at commit
+`957851b4b16a961c350cb45dab11f5409bcda407`. This release corrects RandomX
+superscalar high-multiply scheduling. Cargo requires version 0.1.1, and a
+reproducible Docker build must mount both sibling repositories at the pinned
+revisions. Full provenance is in [docs/PROVENANCE.md](docs/PROVENANCE.md).
 
 The decision not to add Cuprate or monero-oxide to the fixed guest is recorded
 in [docs/MONERO_LIBRARY_REVIEW.md](docs/MONERO_LIBRARY_REVIEW.md).
@@ -130,11 +130,11 @@ The current release identity is:
 
 | Item | Value |
 | --- | --- |
-| ELF size | 421,120 bytes |
-| ELF SHA-256 | `be153ce017264b9724a3111fa2d166d24cec7e224f8528c3503a7e975c592bac` |
-| Parent vkey | `0x00082a4e871fc33f65857ef2f7359e295511b247b49b872260fd3b924b1ad656` |
-| Succinct Network VK hash | `0x0415274347f0cfd930afde5e7359e295288d923d526e1c8941fa77244b1ad656` |
-| Local execution | 6,467,336,252 cycles; 7,818,180,139 PGU; exact 352-byte journal matched |
+| ELF size | 421,160 bytes |
+| ELF SHA-256 | `69bf56208584b9c9ae04468c51211c8adc3aae309060c256b0cae498324c67b6` |
+| Parent vkey | `0x001b23c8e36754d79a501db878ef6c9e79ed97901e108b243d3564550a0bee1d` |
+| Succinct Network VK hash | `0x0d91e47159d535e64a03b70f0ef6c9e74f6cbc8078422c907a6ac8aa0a0bee1d` |
+| Local execution | 6,467,340,508 cycles; 7,818,182,372 PGU; exact 352-byte journal matched |
 
 `artifacts/MANIFEST.json` binds those values to the source, toolchain, RandomX,
 Monero, Solidity, and verifier pins used for this build.

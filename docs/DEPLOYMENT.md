@@ -40,9 +40,11 @@ A proof or vkey from that historical identity or from the standalone RandomX
 repository is not reusable. Any ELF change creates a new identity and requires
 a new parent proof.
 
-The output-key nullifier changes both the settlement ABI and the guest identity.
-Deploy a new contract and use the matching solver release; existing immutable
-deployments and old proofs cannot acquire this protection through a client update.
+The v0.5 output-key nullifier changes the settlement ABI. The RandomX v0.1.1
+correction also changes the guest identity while preserving that ABI and the
+352-byte journal. Deploy a new contract with the corrected guest's vkey and use
+the matching solver release; an existing immutable deployment cannot adopt the
+new guest through a client update.
 
 The isolated [`network-prover`](../network-prover/README.md) package performs
 this fixed-fixture execution, one explicitly capped Succinct Network request,
