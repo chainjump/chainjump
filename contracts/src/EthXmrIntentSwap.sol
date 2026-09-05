@@ -46,8 +46,8 @@ contract EthXmrIntentSwap {
     uint256 public intentCounter;
     mapping(bytes32 swapId => LiveSwap swap) private _liveSwaps;
     mapping(bytes32 txid => bool consumed) public usedTxid;
-    // Fresh Monero txids can repeat an output key and its already-spent key image.
-    // Consume settled output keys as well, while allowing recipient address reuse.
+    // Block griefing where a solver reuses a spent output's key in a fresh transaction
+    // and collects ETH while leaving the recipient with unspendable XMR.
     mapping(bytes32 outputKey => bool consumed) public usedOutputKey;
     uint256 private _reentrancyStatus;
 
