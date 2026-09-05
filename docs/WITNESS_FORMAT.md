@@ -57,7 +57,7 @@ implementation of this outer framing.
 
 ## Public journal
 
-On success the guest commits exactly 320 bytes equal to:
+On success the guest commits exactly 352 bytes equal to:
 
 ```solidity
 abi.encode(
@@ -66,14 +66,17 @@ abi.encode(
     uint64 winning_xmr_amount,
     uint64 min_payment_height,
     uint128 randomx_difficulty,
-    bytes32 txid
+    bytes32 txid,
+    bytes32 output_key
 )
 ```
 
 This is standard Solidity ABI, including a dynamic offset, a 32-byte length of
 95, and one zero padding byte. No packed encoding, leading framing, or trailing
-data is present. The guest derives `txid`; it is not a trusted witness field.
+data is present. The guest derives `txid` and extracts `output_key` from the
+selected, verified transaction output; neither is a separately supplied witness
+field.
 
 The settlement contract reconstructs the first five fields from the live award
-and appends the caller-supplied `txid`. A proof verifies only if those exact
-bytes match the guest journal.
+and appends the caller-supplied `txid` and `output_key`. A proof verifies only if
+those exact bytes match the guest journal.

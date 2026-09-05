@@ -1,6 +1,6 @@
 # ETH-to-XMR Bonded Intent Swap Protocol
 
-**Status:** research specification, version 0.4\
+**Status:** research specification, version 0.5\
 **Direction:** ETH on an EVM chain to XMR on Monero\
 **Settlement:** one combined SP1 proof\
 **Security model:** a chosen-key RandomX target hit with assumed one-block Monero inclusion, not a Monero light client
@@ -16,7 +16,7 @@ In the intended honest flow, the winning solver sends an ordinary Monero transac
 3. Pinned version-16 hashing-blob commitment links commit `payment_block` into `work_block`, the block whose RandomX output is checked.
 4. Complete RandomX evaluation of `work_block` under one consistently used, otherwise unconstrained key satisfies the user's required difficulty.
 
-The solver submits only the proof and its proof-bound transaction ID to EVM. A valid proof accepted before `deadline_timestamp` and a successful ETH payout atomically settle the swap and send the escrowed ETH and bond directly to the winner. Once the deadline timestamp is reached, successful expiration atomically sends both amounts directly to the user. A rejected terminal transfer reverts its entire transition and remains retryable. No withdrawal step exists.
+The solver submits the proof, its proof-bound transaction ID, and its authenticated selected output key to EVM. A valid proof accepted before `deadline_timestamp` and a successful ETH payout atomically settle the swap and send the escrowed ETH and bond directly to the winner. Once the deadline timestamp is reached, successful expiration atomically sends both amounts directly to the user. A rejected terminal transfer reverts its entire transition and remains retryable. No withdrawal step exists.
 
 ```text
 fund ETH
@@ -139,6 +139,7 @@ Global state is limited to:
 intent_counter
 mapping(swap_id => LiveSwap) live_swaps
 mapping(bytes32 txid => bool) used_txid
+mapping(bytes32 output_key => bool) used_output_key
 reentrancy_status
 ```
 
@@ -196,7 +197,7 @@ The complete conceptual interface is:
 ```text
 createIntent(params) payable -> swap_id
 placeBid(swap_id, uint64 bid_xmr_amount) payable
-settle(swap_id, txid, proof)
+settle(swap_id, txid, output_key, proof)
 expire(swap_id)
 ```
 
@@ -210,6 +211,7 @@ Anyone may call `settle`; the ETH recipient is always the recorded winner. The c
 best_solver != address(0)
 auction_end_timestamp <= block.timestamp < deadline_timestamp
 used_txid[txid] == false
+used_output_key[output_key] == false
 valid proof for the exact contract-reconstructed public values
 ```
 
@@ -217,12 +219,13 @@ After proof verification, the contract caches `best_solver` and `eth_principal`,
 
 ```text
 used_txid[txid] = true
+used_output_key[output_key] = true
 delete live_swaps[swap_id]
 emit SwapSettled(swap_id, txid)
 send_eth_exact(cached_winner, cached_eth_principal + cached_solver_bond)
 ```
 
-The `settle` caller cannot redirect the transfer. Permissionless submission therefore permits an ordinary relayer without a relayer role or signature. If the transfer or later guard cleanup fails, the transfer, event, deletion, and `used_txid` write all revert; the swap and transaction ID remain available for another settlement attempt while `block.timestamp < deadline_timestamp`.
+The `settle` caller cannot redirect the transfer. Permissionless submission therefore permits an ordinary relayer without a relayer role or signature. If the transfer or later guard cleanup fails, the transfer, event, deletion, and both nullifier writes all revert; the swap, transaction ID, and output key remain available for another settlement attempt while `block.timestamp < deadline_timestamp`.
 
 ### 4.4 No bid or solver default
 
@@ -316,7 +319,7 @@ The resulting transfer invariants are:
 
 ```text
 successful replacement => new bidder recorded and old bidder refunded or deliberately forfeited
-successful settlement  => swap deleted, txid consumed, and winner paid
+successful settlement  => swap deleted, txid and output key consumed, and winner paid
 successful expiration  => swap deleted and user paid
 ```
 
@@ -335,6 +338,7 @@ winning_xmr_amount
 min_payment_height
 randomx_difficulty
 txid
+output_key
 ```
 
 The sole wire encoding is standard Solidity ABI:
@@ -346,13 +350,14 @@ abi.encode(
     uint64 winning_xmr_amount,
     uint64 min_payment_height,
     uint128 randomx_difficulty,
-    bytes32 txid
+    bytes32 txid,
+    bytes32 output_key
 )
 ```
 
 `recipient_address_ascii` must contain exactly 95 bytes for a supported standard address or subaddress. Integrated and unknown address forms are rejected. Standard ABI offsets and padding apply; no packed alternative or trailing data is valid.
 
-The contract reconstructs the first five fields from live state. `txid` arrives as calldata only to construct the expected journal; it is trusted only after proof verification. Its raw 32 bytes use Monero's transaction-tree byte order.
+The contract reconstructs the first five fields from live state. `txid` and `output_key` arrive as calldata only to construct the expected journal; both are trusted only after proof verification. The transaction ID uses Monero's raw transaction-tree byte order, and the output key is the canonical 32-byte compressed point selected and verified by the guest. The journal is exactly 352 bytes.
 
 The user, winning solver, ETH principal, bond, auction history, and deadline timestamp are absent because they do not affect the payment/PoW predicate; the contract enforces their payout and timing effects.
 
@@ -401,7 +406,7 @@ witness before submitting it to a prover.
 
 The protocol witness contains only:
 
-- the five contract-derived statement fields; the guest derives rather than receives `txid`;
+- the five contract-derived statement fields; the guest derives `txid` and extracts the authenticated `output_key` rather than trusting either as a separate witness field;
 - a pruned representation of the payment transaction sufficient to compute its exact version-2 transaction ID: transaction prefix, non-prunable RingCT base, and prunable-part hash;
 - one claimed output index and its decoded `OutProofV2` tuple;
 - the payment block's miner transaction, the payment transaction's ordinary leaf index, and two independent transaction-tree inclusion paths: one for the miner transaction and one for the payment `txid`;
@@ -428,7 +433,8 @@ For that output, the guest must:
 4. derive and verify its required view tag;
 5. decode canonical mask and amount scalars from the authenticated derivation;
 6. reproduce the selected output's exact RingCT commitment;
-7. require its decoded amount to be at least `winning_xmr_amount`.
+7. require its decoded amount to be at least `winning_xmr_amount`;
+8. commit that exact selected output key in the public journal.
 
 The host decodes Monero's textual Base58 payment proof and supplies only the tuple used for the selected output. It may not omit outputs from the pruned transaction representation. A payment split across multiple outputs to the recipient does not qualify; the solver constructs its ordinary transaction with one recipient output large enough to cover the winning quote.
 
@@ -552,21 +558,26 @@ The multiplication must not truncate to 256 bits.
 
 ## 7. Replay and duplication
 
-### 7.1 Transaction single use
+### 7.1 Transaction and output single use
 
-The deployment permits one successful settlement per exact Monero transaction ID. `settle` checks and sets `used_txid[txid]`, deletes the swap, and fixes the winner's payment before making the exact-or-revert external transfer. If that transfer or any later operation reverts, the `used_txid` write and swap deletion revert too.
+The deployment permits one successful settlement per exact Monero transaction ID and per selected output public key. `settle` checks and sets `used_txid[txid]` and `used_output_key[output_key]`, deletes the swap, and fixes the winner's payment before making the exact-or-revert external transfer. If that transfer or any later operation reverts, both nullifier writes and the swap deletion revert too.
 
-If two live swaps present the same `txid`, EVM ordering lets only the first successful settlement consume it. The other swap remains live and may use a different payment before its deadline timestamp. A settlement whose ETH payout reverts consumes no transaction ID. Invalid proofs, late proofs, no-bid expiration, and default consume no transaction ID.
+Different funded Monero transactions can contain the same output public key, whose spend produces the same key image. A fresh txid therefore does not establish an additional spendable payment. The output-key nullifier prevents reusing an output already consumed by a successful swap, even under a fresh txid and swap-bound proof. It is keyed solely by the output key, independently of swap ID, txid, and recipient address. Repeated payments to the same address with distinct output keys remain supported.
 
-For multiple swaps intended to settle in the same deployment, a conforming solver MUST use one distinct Monero transaction ID per swap and MUST NOT batch those swap payments into separate outputs of one Monero transaction. The first successful settlement would consume the shared `txid` and make every other settlement using it fail. Unrelated change or non-protocol outputs in a transaction remain permitted.
+This protection covers only selected outputs consumed by successful settlements in this deployment. Collisions with payments never consumed here, including external payments, unselected outputs, failed or expired swaps, and other deployments, are outside this protocol guarantee. No global Monero output history or spent-key-image proof is claimed.
+
+If two live swaps present the same `txid`, EVM ordering lets only the first successful settlement consume it. The same rule applies when two distinct txids present one output key. The other swap remains live and may use a payment with unused transaction and output identities before its deadline timestamp. A settlement whose ETH payout reverts consumes neither nullifier. Invalid proofs, late proofs, no-bid expiration, and default consume neither nullifier.
+
+For multiple swaps intended to settle in the same deployment, a conforming solver MUST use one distinct Monero transaction ID and selected output key per swap and MUST NOT batch those swap payments into separate outputs of one Monero transaction. The first successful settlement would consume the shared `txid` and make every other settlement using it fail. Unrelated change or non-protocol outputs in a transaction remain permitted.
 
 Hashing `txid` into a second nullifier adds no uniqueness and is omitted. Single use is deployment-local; global cross-contract or cross-chain uniqueness would require shared state and is not claimed.
 
 ### 7.2 Why the height and message remain
 
-The three replay controls solve different problems:
+The replay controls solve different problems:
 
 - `used_txid` prevents a transaction already consumed by this deployment from settling again.
+- `used_output_key` prevents a selected output already consumed here from settling again under another txid.
 - The swap-bound OutProof message prevents reuse of a harvested outgoing proof without the transaction key.
 - When `min_payment_height` exceeds an old payment's inclusion height, the height comparison prevents that payment from using its original block and existing descendants at zero new target-search cost.
 
@@ -576,7 +587,7 @@ None proves canonical freshness. The original sender can generate a new message 
 
 One qualifying `(randomx_key, hashing_blob(work_block))` pair may cover several distinct payment transactions committed by the same linked history. This is deliberate block-shared security. There is no `used_work` mapping.
 
-Consequently, thresholds are not additive. If one result covers several swaps, the native search need only meet the largest `randomx_difficulty`, not the sum. The protocol imposes no aggregate escrow-value cap on work reuse. A successful settlement pays the bond with the escrow, and only the separate ZK cost remains per swap. Each swap still requires its own proof and unused `txid`.
+Consequently, thresholds are not additive. If one result covers several swaps, the native search need only meet the largest `randomx_difficulty`, not the sum. The protocol imposes no aggregate escrow-value cap on work reuse. A successful settlement pays the bond with the escrow, and only the separate ZK cost remains per swap. Each swap still requires its own proof, unused `txid`, and unused selected output key.
 
 Making work single-use would add a public work identifier and permanent mapping, limit honest throughput to roughly one settlement per qualifying Monero block, and create races among already-paid solvers. That is incompatible with the minimal, smooth base protocol. A separate isolated-security deployment may add `used_work[hash(randomx_key, hashing_blob(work_block))]` if independent per-swap work is required.
 
@@ -692,7 +703,7 @@ The user installs no prover, RandomX implementation, cache generator, Monero nod
 
 The solver uses an ordinary Monero transaction. No custom `tx_extra`, payment ID, swap tag, or special transaction builder is required. Its pruned transaction representation is witness data for the remote prover and is never a contract action.
 
-Settlement makes `txid` public, directly linking the EVM swap to the Monero transaction. Reusing an address is allowed. A fresh subaddress remains an optional privacy recommendation only.
+Settlement makes `txid` and the selected output key public, directly linking the EVM swap to that Monero transaction and identifying its payment output. Reusing an address is allowed. A fresh subaddress remains an optional privacy recommendation only.
 
 No administrator can alter a live recipient, quote, height, difficulty, auction-end timestamp, deadline timestamp, winner, verifier, RandomX key, cache, dataset, header, checkpoint, price, or payment attestation. Upgrades require a new immutable deployment; existing swaps remain governed by the deployment they funded.
 

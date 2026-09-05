@@ -28,14 +28,14 @@ spending; this list is test assignment policy, not a Chainjump protocol rule.
 ## Pinned release identity
 
 ```text
-ELF SHA-256:       f18cd4835a3e14bfc5152d9750091600c1919f8ef0d2ba93a08d3d9ff0d2024f
-program vkey:      0x001eca13e2d00c9ce40de0137530f493c855e9af202cb22ee6b1f4da52a6006f
-network VK hash:   0x0f6509f13403273901bc026e530f493c42af4d7900b2c8bb4d63e9b452a6006f
-local cycles:      6,467,335,910
-local PGU:         7,818,179,563
+ELF SHA-256:       be153ce017264b9724a3111fa2d166d24cec7e224f8528c3503a7e975c592bac
+program vkey:      0x00082a4e871fc33f65857ef2f7359e295511b247b49b872260fd3b924b1ad656
+network VK hash:   0x0415274347f0cfd930afde5e7359e295288d923d526e1c8941fa77244b1ad656
+local cycles:      6,467,336,252
+local PGU:         7,818,180,139
 request cap:       8,000,000,000 cycles
 request PGU cap:   10,000,000,000 PGU
-public journal:    320 bytes
+public journal:    352 bytes
 SP1 SDK:           6.3.1
 proof mode:        Groth16
 gateway:           0x397A5f7f3dBd538f23DE225B51f532c34448dA9B
@@ -52,7 +52,7 @@ The fixture hashes must match `artifacts/MANIFEST.json`:
 
 ```text
 witness:       1,038 bytes; SHA-256 ef6474dd95cca7e381a8b0bc6c72193dba8fe3c55c7d7337b6cd8effe56093ae
-public values:   320 bytes; SHA-256 f4787ca5fc661e9af45e7f899c2f3b745561daefb7f1e26464ea6e326a5fa6a4
+public values:   352 bytes; SHA-256 9b9bdc905f3818a483e56b3289f499afcf000e59d0a2019753ea30ccd97d333d
 ```
 
 ## Build and offline validation
@@ -89,8 +89,8 @@ target/release/chainjump-network-prover execute \
   artifacts/chainjump-program.vkey
 ```
 
-`execute` checks the exact 320-byte journal, instruction count, and
-7,818,179,563-PGU measurement. It performs no network access, program
+`execute` checks the exact 352-byte journal, instruction count, and
+7,818,180,139-PGU measurement. It performs no network access, program
 registration, proof generation, or paid request. `prove` repeats the same
 complete local execution immediately before authorizing its one network
 request.
@@ -167,7 +167,7 @@ target/release/chainjump-network-prover adopt-request \
   '<0x-prefixed-request-id>'
 ```
 
-The returned Groth16 proof is accepted only after its exact 320-byte public
+The returned Groth16 proof is accepted only after its exact 352-byte public
 journal matches the fixture, SP1 6.3.1 local verification passes, and the EVM
 proof bytes begin with the pinned `0x4388a21c` route selector.
 

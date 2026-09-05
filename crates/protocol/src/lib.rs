@@ -59,7 +59,7 @@ where
     witness.statement.validate()?;
 
     let address = decode_mainnet_address(&witness.statement.recipient_address)?;
-    let txid = verify_payment(&witness, &address)?;
+    let (txid, output_key) = verify_payment(&witness, &address)?;
 
     let (miner_txid, payment_height) = verify_miner_transaction(&witness.miner_transaction)?;
     if payment_height < witness.statement.min_payment_height {
@@ -106,5 +106,6 @@ where
     Ok(PublicValues {
         statement: witness.statement,
         txid,
+        output_key,
     })
 }

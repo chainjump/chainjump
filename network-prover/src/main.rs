@@ -47,22 +47,22 @@ const ETHEREUM_MAINNET_CHAIN_ID: u64 = 1;
 const GROTH16_GATEWAY: &str = "0x397A5f7f3dBd538f23DE225B51f532c34448dA9B";
 const GROTH16_ROUTE_SELECTOR: [u8; 4] = [0x43, 0x88, 0xa2, 0x1c];
 const APPROVED_ELF_SHA256: &str =
-    "f18cd4835a3e14bfc5152d9750091600c1919f8ef0d2ba93a08d3d9ff0d2024f";
+    "be153ce017264b9724a3111fa2d166d24cec7e224f8528c3503a7e975c592bac";
 const APPROVED_PROGRAM_VKEY: &str =
-    "0x001eca13e2d00c9ce40de0137530f493c855e9af202cb22ee6b1f4da52a6006f";
+    "0x00082a4e871fc33f65857ef2f7359e295511b247b49b872260fd3b924b1ad656";
 const APPROVED_NETWORK_VK_HASH: &str =
-    "0x0f6509f13403273901bc026e530f493c42af4d7900b2c8bb4d63e9b452a6006f";
+    "0x0415274347f0cfd930afde5e7359e295288d923d526e1c8941fa77244b1ad656";
 const FIXTURE_WITNESS_HEX: &str = include_str!("../fixtures/witness.hex");
 const FIXTURE_PUBLIC_VALUES_HEX: &str = include_str!("../fixtures/public-values.hex");
 const TEST_PROVER_WHITELIST: &str = include_str!("../fixtures/prover-whitelist.txt");
 const FIXTURE_WITNESS_BYTES: usize = 1_038;
 const FIXTURE_WITNESS_SHA256: &str =
     "ef6474dd95cca7e381a8b0bc6c72193dba8fe3c55c7d7337b6cd8effe56093ae";
-const FIXTURE_PUBLIC_VALUES_BYTES: usize = 320;
+const FIXTURE_PUBLIC_VALUES_BYTES: usize = 352;
 const FIXTURE_PUBLIC_VALUES_SHA256: &str =
-    "f4787ca5fc661e9af45e7f899c2f3b745561daefb7f1e26464ea6e326a5fa6a4";
-const EXPECTED_CYCLES: u64 = 6_467_335_910;
-const EXPECTED_PGU: u64 = 7_818_179_563;
+    "9b9bdc905f3818a483e56b3289f499afcf000e59d0a2019753ea30ccd97d333d";
+const EXPECTED_CYCLES: u64 = 6_467_336_252;
+const EXPECTED_PGU: u64 = 7_818_180_139;
 const CYCLE_LIMIT: u64 = 8_000_000_000;
 const PGU_LIMIT: u64 = 10_000_000_000;
 const REQUEST_TIMEOUT_SECONDS: u64 = 3_600;
@@ -1251,7 +1251,7 @@ fn verify_and_save(
     );
     ensure!(
         proof.public_values.as_slice() == expected_public_values,
-        "proof public values do not match the exact 320-byte release fixture"
+        "proof public values do not match the exact 352-byte release fixture"
     );
     prover
         .verify(proof, proving_key.verifying_key(), None)
@@ -1512,7 +1512,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(witness.len(), 1_038);
-        assert_eq!(public_values.len(), 320);
+        assert_eq!(public_values.len(), 352);
     }
 
     #[test]

@@ -1,6 +1,6 @@
 # Chainjump ETH-to-XMR intent swap
 
-This repository implements version 0.4 of the bonded ETH-to-XMR intent-swap
+This repository implements version 0.5 of the bonded ETH-to-XMR intent-swap
 specification in [SPECIFICATION.md](SPECIFICATION.md). It contains the fixed SP1
 guest predicate and the immutable Ethereum settlement contract. Solver and
 web-application code are deliberately out of scope.
@@ -17,7 +17,7 @@ and privacy disclosures before real funds are used.
   inclusion, version-16 hashing-blob links, one 100,000,000-byte outer witness
   envelope, and exact non-truncating difficulty.
 - `program`: one SP1 v6.3.1 guest that runs the complete predicate and commits
-  exactly the 320-byte Solidity ABI journal.
+  exactly the 352-byte Solidity ABI journal.
 - `contracts/src`: the four-transition bonded auction and settlement contract,
   with the SP1 v6.1.0 Groth16 route selector fixed in bytecode.
 - `contracts/script`: a chain-ID-locked Ethereum-mainnet deployment script using
@@ -30,6 +30,11 @@ and privacy disclosures before real funds are used.
 
 The current local validation record and clearly separated historical
 live-proof/gateway evidence are in [docs/VALIDATION.md](docs/VALIDATION.md).
+
+The contract consumes both the Monero txid and the authenticated selected output
+key. This blocks duplicate-output burning across successful settlements in this
+deployment while preserving unrestricted recipient-address reuse. Payments never
+consumed by this deployment are outside that guarantee.
 
 The successful path is:
 
@@ -87,18 +92,18 @@ forge test
 forge lint
 ```
 
-The optional read-only Ethereum fork test verifies a historical SP1 proof
-through the deployed mainnet gateway:
+The optional read-only Ethereum fork tests verify historical SP1 proofs
+through the deployed mainnet gateway and reject their old settlement journals:
 
 ```bash
 ETHEREUM_MAINNET_RPC_URL='<rpc-url>' \
   forge test --match-path contracts/test/SP1GatewayFork.t.sol -vv
 ```
 
-It spends no funds and skips when the environment variable is absent. The proof
-belongs to the superseded guest identity recorded under
-`evidence/network-proof`; it remains a regression fixture for the live gateway
-and production settlement path, but it is not a proof for the current vkey.
+They spend no funds and skip when the environment variable is absent. Both
+retained proofs belong to superseded guest identities. They exercise the live
+gateway and prove that journals without the output key cannot settle the new
+contract; they do not verify the current vkey.
 
 ## Reproduce the guest
 
@@ -125,16 +130,17 @@ The current release identity is:
 
 | Item | Value |
 | --- | --- |
-| ELF size | 420,624 bytes |
-| ELF SHA-256 | `f18cd4835a3e14bfc5152d9750091600c1919f8ef0d2ba93a08d3d9ff0d2024f` |
-| Parent vkey | `0x001eca13e2d00c9ce40de0137530f493c855e9af202cb22ee6b1f4da52a6006f` |
-| Succinct Network VK hash | `0x0f6509f13403273901bc026e530f493c42af4d7900b2c8bb4d63e9b452a6006f` |
-| Local execution | 6,467,335,910 cycles; 7,818,179,563 PGU; exact 320-byte journal matched |
+| ELF size | 421,120 bytes |
+| ELF SHA-256 | `be153ce017264b9724a3111fa2d166d24cec7e224f8528c3503a7e975c592bac` |
+| Parent vkey | `0x00082a4e871fc33f65857ef2f7359e295511b247b49b872260fd3b924b1ad656` |
+| Succinct Network VK hash | `0x0415274347f0cfd930afde5e7359e295288d923d526e1c8941fa77244b1ad656` |
+| Local execution | 6,467,336,252 cycles; 7,818,180,139 PGU; exact 352-byte journal matched |
 
 `artifacts/MANIFEST.json` binds those values to the source, toolchain, RandomX,
 Monero, Solidity, and verifier pins used for this build.
 
-The current identity has one fulfilled mainnet proof:
+The v0.5 identity still requires a fresh fulfilled proof before deployment.
+The preceding v0.4 identity has this retained mainnet proof:
 
 | Item | Value |
 | --- | --- |
@@ -143,9 +149,9 @@ The current identity has one fulfilled mainnet proof:
 | [SDK proof](evidence/current-network-proof/proof.bin) | 2,013 bytes; SHA-256 `3527714c38d0c8eac9bb720d58045ccef2d0d2d588952b0e6f5d33b0366e28e6` |
 | [EVM proof](evidence/current-network-proof/proof-evm.hex) | 356 decoded bytes |
 | Cost | 0.447761007818179563 PROVE |
-| Verification | SP1 local verification, two Ethereum-mainnet gateway calls, and current-proof production settlement fork tests passed |
+| Verification | SP1 local verification, two Ethereum-mainnet gateway calls, and v0.4 production settlement fork tests passed |
 
-Full current request, identity, cost, verification, and checksum evidence is in
+Full v0.4 request, identity, cost, verification, and checksum evidence is in
 [evidence/current-network-proof/README.md](evidence/current-network-proof/README.md).
 
 The retained mainnet proof below is historical and belongs only to ELF
@@ -165,8 +171,8 @@ Full historical request, cost, diagnostic, and checksum evidence is in
 ## Deploy
 
 Deployment is intentionally a separate, explicit operation. The current parent
-proof gate above is complete; deployment still requires selected immutable
-economic parameters, an Ethereum mainnet RPC endpoint, and a funded deployer key. Follow
+proof gate is pending; deployment also requires selected immutable economic
+parameters, an Ethereum mainnet RPC endpoint, and a funded deployer key. Follow
 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md); do not deploy solely from the quick
 commands in this README.
 

@@ -33,12 +33,16 @@ test "$derived_vkey" = "$expected_vkey"
 Execute the complete ELF on the retained predicate fixture. The exact release
 ELF must have a fresh fulfilled parent proof, successful SP1 6.3.1 local
 verification, and successful read-only gateway call before deployment. This
-gate was completed on 2026-08-27 and is retained under
-`evidence/current-network-proof/`. The proof under `evidence/network-proof/`
-belongs to a superseded guest identity; it cannot satisfy this step.
+gate is pending for the v0.5 guest and its 352-byte journal. The proofs under
+`evidence/current-network-proof/` (v0.4) and `evidence/network-proof/` belong to
+superseded guest identities and cannot satisfy this step.
 A proof or vkey from that historical identity or from the standalone RandomX
 repository is not reusable. Any ELF change creates a new identity and requires
 a new parent proof.
+
+The output-key nullifier changes both the settlement ABI and the guest identity.
+Deploy a new contract and use the matching solver release; existing immutable
+deployments and old proofs cannot acquire this protection through a client update.
 
 The isolated [`network-prover`](../network-prover/README.md) package performs
 this fixed-fixture execution, one explicitly capped Succinct Network request,

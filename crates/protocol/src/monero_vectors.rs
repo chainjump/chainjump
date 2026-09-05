@@ -294,7 +294,7 @@ fn pinned_monero_payment_vectors_match_every_supported_key_path() {
         };
         assert_eq!(
             verify_payment(&witness, &address),
-            Ok(txid),
+            Ok((txid, decode(vector.output_key))),
             "{} payment",
             vector.name
         );

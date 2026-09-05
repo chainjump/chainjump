@@ -170,12 +170,13 @@ impl Witness {
 pub struct PublicValues {
     pub statement: Statement,
     pub txid: [u8; 32],
+    pub output_key: [u8; 32],
 }
 
 impl PublicValues {
-    /// Encode exactly `abi.encode(bytes32,bytes,uint64,uint64,uint128,bytes32)`.
+    /// Encode exactly `abi.encode(bytes32,bytes,uint64,uint64,uint128,bytes32,bytes32)`.
     pub fn abi_encode(&self) -> Vec<u8> {
-        const HEAD: usize = 6 * 32;
+        const HEAD: usize = 7 * 32;
         const TAIL: usize = 32 + 96;
         let mut out = vec![0u8; HEAD + TAIL];
         out[0..32].copy_from_slice(&self.statement.swap_id);
@@ -184,6 +185,7 @@ impl PublicValues {
         out[120..128].copy_from_slice(&self.statement.min_payment_height.to_be_bytes());
         out[144..160].copy_from_slice(&self.statement.randomx_difficulty.to_be_bytes());
         out[160..192].copy_from_slice(&self.txid);
+        out[192..224].copy_from_slice(&self.output_key);
         put_be_usize(&mut out[HEAD..HEAD + 32], 95);
         out[HEAD + 32..HEAD + 127].copy_from_slice(&self.statement.recipient_address);
         out
@@ -299,15 +301,17 @@ mod tests {
                 randomx_difficulty: 0x0102_0304_0506_0708_1112_1314_1516_1718,
             },
             txid: [0x22; 32],
+            output_key: [0x33; 32],
         };
         let encoded = values.abi_encode();
-        assert_eq!(encoded.len(), 320);
+        assert_eq!(encoded.len(), 352);
         assert_eq!(&encoded[..32], &[0x11; 32]);
-        assert_eq!(encoded[63], 192);
+        assert_eq!(encoded[63], 224);
         assert_eq!(&encoded[88..96], &0x0102_0304_0506_0708u64.to_be_bytes());
         assert_eq!(&encoded[160..192], &[0x22; 32]);
-        assert_eq!(encoded[223], 95);
-        assert_eq!(&encoded[224..319], &[b'A'; 95]);
-        assert_eq!(encoded[319], 0);
+        assert_eq!(&encoded[192..224], &[0x33; 32]);
+        assert_eq!(encoded[255], 95);
+        assert_eq!(&encoded[256..351], &[b'A'; 95]);
+        assert_eq!(encoded[351], 0);
     }
 }

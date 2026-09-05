@@ -68,6 +68,7 @@ contract SwapHandler is Test {
             bool atOrAfterDeadline = block.timestamp >= live.deadlineTimestamp;
             if (noWinner || beforeAuctionEnd || atOrAfterDeadline) return;
             bytes32 txid = keccak256(abi.encode(++_settlementNonce, swapId));
+            bytes32 outputKey = keccak256(abi.encode("output", txid));
             verifier.configure(
                 VKEY,
                 abi.encode(
@@ -76,12 +77,13 @@ contract SwapHandler is Test {
                     live.bestXmrAmount,
                     live.minPaymentHeight,
                     live.randomxDifficulty,
-                    txid
+                    txid,
+                    outputKey
                 ),
                 PROOF
             );
             vm.prank(_actor(relayerSeed));
-            target.settle(swapId, txid, PROOF);
+            target.settle(swapId, txid, outputKey, PROOF);
         } catch { }
     }
 

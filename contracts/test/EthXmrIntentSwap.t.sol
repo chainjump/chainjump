@@ -99,11 +99,12 @@ contract EthXmrIntentSwapTest is Test {
             uint64(4_200_000_000),
             uint64(3_123_456),
             uint128(1),
-            bytes32(0xc7b13e0d631aff8703800499402ac2b8920c8e9e9653054a6630ba788a5143e6)
+            bytes32(0xc7b13e0d631aff8703800499402ac2b8920c8e9e9653054a6630ba788a5143e6),
+            bytes32(0x9dca9c06dd993da5bd9b83bb90187e0980511ea4d0cce411469c1d1e4702b256)
         );
         bytes memory rustFixture =
-            hex"111111111111111111111111111111111111111111111111111111111111111100000000000000000000000000000000000000000000000000000000000000c000000000000000000000000000000000000000000000000000000000fa56ea0000000000000000000000000000000000000000000000000000000000002fa9000000000000000000000000000000000000000000000000000000000000000001c7b13e0d631aff8703800499402ac2b8920c8e9e9653054a6630ba788a5143e6000000000000000000000000000000000000000000000000000000000000005f3441646a78667075725168336a6b4758426155434b313947456b7164366834416665594b39626675344a543965524e4753756e506468643433794751594c574b787368426e6e71386e526b4666506355776671706968774a4d32695a6e477200";
-        assertEq(encoded.length, 320);
+            hex"111111111111111111111111111111111111111111111111111111111111111100000000000000000000000000000000000000000000000000000000000000e000000000000000000000000000000000000000000000000000000000fa56ea0000000000000000000000000000000000000000000000000000000000002fa9000000000000000000000000000000000000000000000000000000000000000001c7b13e0d631aff8703800499402ac2b8920c8e9e9653054a6630ba788a5143e69dca9c06dd993da5bd9b83bb90187e0980511ea4d0cce411469c1d1e4702b256000000000000000000000000000000000000000000000000000000000000005f3441646a78667075725168336a6b4758426155434b313947456b7164366834416665594b39626675344a543965524e4753756e506468643433794751594c574b787368426e6e71386e526b4666506355776671706968774a4d32695a6e477200";
+        assertEq(encoded.length, 352);
         assertEq(encoded, rustFixture);
     }
 
@@ -307,7 +308,8 @@ contract EthXmrIntentSwapTest is Test {
             live.bestXmrAmount,
             live.minPaymentHeight,
             live.randomxDifficulty,
-            TXID
+            TXID,
+            _outputKey(TXID)
         );
         verifier.configure(VKEY, publicValues, PROOF);
         vm.warp(live.auctionEndTimestamp);
@@ -318,7 +320,7 @@ contract EthXmrIntentSwapTest is Test {
         vm.expectEmit(true, true, false, true, address(swapContract));
         emit SwapSettled(swapId, TXID);
         vm.prank(relayer);
-        swapContract.settle(swapId, TXID, PROOF);
+        swapContract.settle(swapId, TXID, _outputKey(TXID), PROOF);
 
         assertEq(
             solver.balance,
@@ -326,6 +328,7 @@ contract EthXmrIntentSwapTest is Test {
         );
         assertEq(relayer.balance, relayerBefore);
         assertTrue(swapContract.usedTxid(TXID));
+        assertTrue(swapContract.usedOutputKey(_outputKey(TXID)));
         assertEq(address(swapContract).balance, 0);
         vm.expectRevert(EthXmrIntentSwap.SwapNotFound.selector);
         swapContract.getSwap(swapId);
@@ -335,7 +338,7 @@ contract EthXmrIntentSwapTest is Test {
         (bytes32 swapId, EthXmrIntentSwap.LiveSwap memory live) = _create(1 ether);
         vm.warp(live.auctionEndTimestamp);
         vm.expectRevert(EthXmrIntentSwap.NoWinningSolver.selector);
-        swapContract.settle(swapId, TXID, PROOF);
+        swapContract.settle(swapId, TXID, _outputKey(TXID), PROOF);
     }
 
     function testSettlementTimestampBoundariesHaveNoGapOrOverlap() public {
@@ -344,16 +347,16 @@ contract EthXmrIntentSwapTest is Test {
         _configureProof(first, TXID);
         vm.warp(firstLive.auctionEndTimestamp - 1);
         vm.expectRevert(EthXmrIntentSwap.AuctionNotEnded.selector);
-        swapContract.settle(first, TXID, PROOF);
+        swapContract.settle(first, TXID, _outputKey(TXID), PROOF);
         vm.warp(firstLive.auctionEndTimestamp);
-        swapContract.settle(first, TXID, PROOF);
+        swapContract.settle(first, TXID, _outputKey(TXID), PROOF);
 
         (bytes32 second,) = _createAndBid(1 ether, secondSolver);
         EthXmrIntentSwap.LiveSwap memory secondLive = swapContract.getSwap(second);
         bytes32 secondTxid = bytes32(uint256(TXID) + 1);
         _configureProof(second, secondTxid);
         vm.warp(secondLive.deadlineTimestamp - 1);
-        swapContract.settle(second, secondTxid, PROOF);
+        swapContract.settle(second, secondTxid, _outputKey(secondTxid), PROOF);
 
         (bytes32 third,) = _createAndBid(1 ether, solver);
         EthXmrIntentSwap.LiveSwap memory thirdLive = swapContract.getSwap(third);
@@ -361,7 +364,7 @@ contract EthXmrIntentSwapTest is Test {
         _configureProof(third, thirdTxid);
         vm.warp(thirdLive.deadlineTimestamp);
         vm.expectRevert(EthXmrIntentSwap.SettlementDeadlineReached.selector);
-        swapContract.settle(third, thirdTxid, PROOF);
+        swapContract.settle(third, thirdTxid, _outputKey(thirdTxid), PROOF);
         swapContract.expire(third);
     }
 
@@ -406,14 +409,16 @@ contract EthXmrIntentSwapTest is Test {
                 live.ethPrincipal + (live.ethPrincipal * BOND_BPS) / 10_000
             )
         );
-        swapContract.settle(swapId, TXID, PROOF);
+        swapContract.settle(swapId, TXID, _outputKey(TXID), PROOF);
         assertFalse(swapContract.usedTxid(TXID));
+        assertFalse(swapContract.usedOutputKey(_outputKey(TXID)));
         assertEq(swapContract.getSwap(swapId).bestSolver, address(rejecting));
         assertEq(address(swapContract).balance, contractBefore);
 
         vm.warp(live.deadlineTimestamp);
         swapContract.expire(swapId);
         assertFalse(swapContract.usedTxid(TXID));
+        assertFalse(swapContract.usedOutputKey(_outputKey(TXID)));
     }
 
     function testRejectedExpirationRollsBackAndCanBeRetried() public {
@@ -445,8 +450,9 @@ contract EthXmrIntentSwapTest is Test {
         vm.warp(live.auctionEndTimestamp);
         verifier.setAccept(false);
         vm.expectRevert(EthXmrIntentSwap.ProofVerificationFailed.selector);
-        swapContract.settle(swapId, TXID, PROOF);
+        swapContract.settle(swapId, TXID, _outputKey(TXID), PROOF);
         assertFalse(swapContract.usedTxid(TXID));
+        assertFalse(swapContract.usedOutputKey(_outputKey(TXID)));
         assertEq(swapContract.getSwap(swapId).bestSolver, solver);
 
         MutatingVerifier mutating = new MutatingVerifier();
@@ -461,7 +467,7 @@ contract EthXmrIntentSwapTest is Test {
         staticTarget.placeBid{ value: bond }(staticId, 1_000);
         vm.warp(staticTarget.getSwap(staticId).auctionEndTimestamp);
         vm.expectRevert(EthXmrIntentSwap.ProofVerificationFailed.selector);
-        staticTarget.settle(staticId, TXID, PROOF);
+        staticTarget.settle(staticId, TXID, _outputKey(TXID), PROOF);
         assertEq(mutating.touched(), 0);
         assertEq(staticTarget.getSwap(staticId).bestSolver, solver);
     }
@@ -474,7 +480,8 @@ contract EthXmrIntentSwapTest is Test {
             live.bestXmrAmount,
             live.minPaymentHeight,
             live.randomxDifficulty,
-            TXID
+            TXID,
+            _outputKey(TXID)
         );
         bytes memory wrongSelectorProof = hex"5a093a2fdeadbeef";
         verifier.configure(VKEY, publicValues, wrongSelectorProof);
@@ -482,14 +489,16 @@ contract EthXmrIntentSwapTest is Test {
 
         // The mock verifier would accept this exact proof if it were called.
         vm.expectRevert(EthXmrIntentSwap.ProofVerificationFailed.selector);
-        swapContract.settle(swapId, TXID, wrongSelectorProof);
+        swapContract.settle(swapId, TXID, _outputKey(TXID), wrongSelectorProof);
 
         bytes memory shortProof = hex"4388a2";
         verifier.configure(VKEY, publicValues, shortProof);
         vm.expectRevert(EthXmrIntentSwap.ProofVerificationFailed.selector);
-        swapContract.settle(swapId, TXID, shortProof);
+        swapContract.settle(swapId, TXID, _outputKey(TXID), shortProof);
 
         assertFalse(swapContract.usedTxid(TXID));
+
+        assertFalse(swapContract.usedOutputKey(_outputKey(TXID)));
         assertEq(swapContract.getSwap(swapId).bestSolver, solver);
     }
 
@@ -505,8 +514,9 @@ contract EthXmrIntentSwapTest is Test {
         vm.prank(solver);
         returnTarget.placeBid{ value: bond }(returnId, 1_000);
         vm.warp(returnTarget.getSwap(returnId).auctionEndTimestamp);
-        returnTarget.settle(returnId, TXID, PROOF);
+        returnTarget.settle(returnId, TXID, _outputKey(TXID), PROOF);
         assertTrue(returnTarget.usedTxid(TXID));
+        assertTrue(returnTarget.usedOutputKey(_outputKey(TXID)));
 
         LargeRevertVerifier reverting = new LargeRevertVerifier();
         EthXmrIntentSwap revertTarget = new EthXmrIntentSwap(
@@ -520,9 +530,10 @@ contract EthXmrIntentSwapTest is Test {
         revertTarget.placeBid{ value: bond }(revertId, 1_000);
         vm.warp(revertTarget.getSwap(revertId).auctionEndTimestamp);
         vm.expectRevert(EthXmrIntentSwap.ProofVerificationFailed.selector);
-        revertTarget.settle(revertId, TXID, PROOF);
+        revertTarget.settle(revertId, TXID, _outputKey(TXID), PROOF);
         assertEq(revertTarget.getSwap(revertId).bestSolver, solver);
         assertFalse(revertTarget.usedTxid(TXID));
+        assertFalse(revertTarget.usedOutputKey(_outputKey(TXID)));
     }
 
     function testSameTxidRaceConsumesOnlyFirstSuccessfulSettlement() public {
@@ -535,11 +546,61 @@ contract EthXmrIntentSwapTest is Test {
                 : secondLive.auctionEndTimestamp
         );
         _configureProof(first, TXID);
-        swapContract.settle(first, TXID, PROOF);
+        swapContract.settle(first, TXID, _outputKey(TXID), PROOF);
         _configureProof(second, TXID);
         vm.expectRevert(EthXmrIntentSwap.TransactionAlreadyUsed.selector);
-        swapContract.settle(second, TXID, PROOF);
+        swapContract.settle(second, TXID, _outputKey(TXID), PROOF);
         assertEq(swapContract.getSwap(second).bestSolver, secondSolver);
+    }
+
+    function testFreshTxidCannotReuseSettledOutputButSameAddressCanReceiveFreshOutput() public {
+        (bytes32 first, EthXmrIntentSwap.LiveSwap memory firstLive) = _createAndBid(2 ether, solver);
+        bytes32 outputKey = _outputKey(TXID);
+        _configureProof(first, TXID, outputKey);
+        vm.warp(firstLive.auctionEndTimestamp);
+        swapContract.settle(first, TXID, outputKey, PROOF);
+
+        (bytes32 second, EthXmrIntentSwap.LiveSwap memory secondLive) =
+            _createAndBid(3 ether, secondSolver);
+        bytes32 secondTxid = bytes32(uint256(TXID) + 1);
+        _configureProof(second, secondTxid, outputKey);
+        vm.warp(secondLive.auctionEndTimestamp);
+        uint256 winnerBefore = secondSolver.balance;
+        uint256 escrowBefore = address(swapContract).balance;
+
+        vm.expectRevert(EthXmrIntentSwap.OutputAlreadyUsed.selector);
+        swapContract.settle(second, secondTxid, outputKey, PROOF);
+        assertFalse(swapContract.usedTxid(secondTxid));
+        assertTrue(swapContract.usedOutputKey(outputKey));
+        assertEq(secondSolver.balance, winnerBefore);
+        assertEq(address(swapContract).balance, escrowBefore);
+        assertEq(swapContract.getSwap(second).recipientAddress, firstLive.recipientAddress);
+
+        bytes32 freshOutputKey = _outputKey(secondTxid);
+        _configureProof(second, secondTxid, freshOutputKey);
+        swapContract.settle(second, secondTxid, freshOutputKey, PROOF);
+        assertTrue(swapContract.usedTxid(secondTxid));
+        assertTrue(swapContract.usedOutputKey(freshOutputKey));
+        assertEq(address(swapContract).balance, 0);
+    }
+
+    function testOutputKeyIsBoundToProofAndFailedAttemptDoesNotConsumeEitherKey() public {
+        (bytes32 swapId, EthXmrIntentSwap.LiveSwap memory live) = _createAndBid(2 ether, solver);
+        bytes32 outputKey = _outputKey(TXID);
+        bytes32 forgedOutputKey = bytes32(uint256(outputKey) ^ 1);
+        _configureProof(swapId, TXID, outputKey);
+        vm.warp(live.auctionEndTimestamp);
+
+        vm.expectRevert(EthXmrIntentSwap.ProofVerificationFailed.selector);
+        swapContract.settle(swapId, TXID, forgedOutputKey, PROOF);
+        assertFalse(swapContract.usedTxid(TXID));
+        assertFalse(swapContract.usedOutputKey(outputKey));
+        assertFalse(swapContract.usedOutputKey(forgedOutputKey));
+
+        swapContract.settle(swapId, TXID, outputKey, PROOF);
+        assertTrue(swapContract.usedTxid(TXID));
+        assertTrue(swapContract.usedOutputKey(outputKey));
+        assertFalse(swapContract.usedOutputKey(forgedOutputKey));
     }
 
     function testMissingAndDeletedIdsAreRejectedUniformly() public {
@@ -549,7 +610,7 @@ contract EthXmrIntentSwapTest is Test {
         vm.expectRevert(EthXmrIntentSwap.SwapNotFound.selector);
         swapContract.placeBid(missing, 1);
         vm.expectRevert(EthXmrIntentSwap.SwapNotFound.selector);
-        swapContract.settle(missing, TXID, PROOF);
+        swapContract.settle(missing, TXID, _outputKey(TXID), PROOF);
         vm.expectRevert(EthXmrIntentSwap.SwapNotFound.selector);
         swapContract.expire(missing);
 
@@ -578,7 +639,12 @@ contract EthXmrIntentSwapTest is Test {
                 _createAndBid(1 ether, address(receiver));
             _configureProof(swapId, bytes32(uint256(TXID) + action));
             vm.warp(live.auctionEndTimestamp);
-            swapContract.settle(swapId, bytes32(uint256(TXID) + action), PROOF);
+            swapContract.settle(
+                swapId,
+                bytes32(uint256(TXID) + action),
+                _outputKey(bytes32(uint256(TXID) + action)),
+                PROOF
+            );
         }
     }
 
@@ -623,12 +689,14 @@ contract EthXmrIntentSwapTest is Test {
         _configureProof(swapId, TXID);
         vm.warp(live.auctionEndTimestamp);
         uint256 receiverBefore = address(receiver).balance;
-        bytes memory callData = abi.encodeCall(swapContract.settle, (swapId, TXID, PROOF));
+        bytes memory callData =
+            abi.encodeCall(swapContract.settle, (swapId, TXID, _outputKey(TXID), PROOF));
 
         (bool lowGasSuccess,) = address(swapContract).call{ gas: 80_000 }(callData);
         assertFalse(lowGasSuccess);
         assertEq(address(receiver).balance, receiverBefore);
         assertFalse(swapContract.usedTxid(TXID));
+        assertFalse(swapContract.usedOutputKey(_outputKey(TXID)));
         assertEq(swapContract.getSwap(swapId).bestSolver, address(receiver));
 
         (bool success,) = address(swapContract).call{ gas: 1_000_000 }(callData);
@@ -638,6 +706,7 @@ contract EthXmrIntentSwapTest is Test {
             receiverBefore + live.ethPrincipal + (live.ethPrincipal * BOND_BPS) / 10_000
         );
         assertTrue(swapContract.usedTxid(TXID));
+        assertTrue(swapContract.usedOutputKey(_outputKey(TXID)));
     }
 
     function testGasBurningRefundCannotVetoReplacement() public {
@@ -731,10 +800,10 @@ contract EthXmrIntentSwapTest is Test {
         _configureProof(swapId, TXID);
         vm.roll(1);
         vm.expectRevert(EthXmrIntentSwap.AuctionNotEnded.selector);
-        swapContract.settle(swapId, TXID, PROOF);
+        swapContract.settle(swapId, TXID, _outputKey(TXID), PROOF);
         vm.warp(live.auctionEndTimestamp);
         vm.roll(1);
-        swapContract.settle(swapId, TXID, PROOF);
+        swapContract.settle(swapId, TXID, _outputKey(TXID), PROOF);
     }
 
     function testFuzzBidBondUsesFloorDivision(uint128 principal, uint32 bps) public {
@@ -780,7 +849,15 @@ contract EthXmrIntentSwapTest is Test {
         live = swapContract.getSwap(swapId);
     }
 
+    function _outputKey(bytes32 txid) internal pure returns (bytes32) {
+        return keccak256(abi.encode("output", txid));
+    }
+
     function _configureProof(bytes32 swapId, bytes32 txid) internal {
+        _configureProof(swapId, txid, _outputKey(txid));
+    }
+
+    function _configureProof(bytes32 swapId, bytes32 txid, bytes32 outputKey) internal {
         EthXmrIntentSwap.LiveSwap memory live = swapContract.getSwap(swapId);
         verifier.configure(
             VKEY,
@@ -790,7 +867,8 @@ contract EthXmrIntentSwapTest is Test {
                 live.bestXmrAmount,
                 live.minPaymentHeight,
                 live.randomxDifficulty,
-                txid
+                txid,
+                outputKey
             ),
             PROOF
         );

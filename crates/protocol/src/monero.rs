@@ -145,7 +145,7 @@ pub(crate) struct HashingBlob {
 pub(crate) fn verify_payment(
     witness: &Witness,
     address: &DecodedAddress,
-) -> Result<[u8; 32], VerifyError> {
+) -> Result<([u8; 32], [u8; 32]), VerifyError> {
     let statement = &witness.statement;
     let prefix = parse_payment_prefix(&witness.payment_prefix)?;
     let output_index =
@@ -212,7 +212,7 @@ pub(crate) fn verify_payment(
     if expected_commitment != actual_commitment {
         return Err(VerifyError::PaymentProof);
     }
-    Ok(txid)
+    Ok((txid, selected_output.key))
 }
 
 fn pruned_transaction_id(

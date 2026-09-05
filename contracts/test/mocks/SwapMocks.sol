@@ -98,7 +98,8 @@ contract ReenteringReceiver {
         } else if (action == 1) {
             callData = abi.encodeCall(target.placeBid, (bytes32(0), uint64(1)));
         } else if (action == 2) {
-            callData = abi.encodeCall(target.settle, (bytes32(0), bytes32(0), bytes("")));
+            callData =
+                abi.encodeCall(target.settle, (bytes32(0), bytes32(0), bytes32(0), bytes("")));
         } else {
             callData = abi.encodeCall(target.expire, (bytes32(0)));
         }

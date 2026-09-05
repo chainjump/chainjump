@@ -1,8 +1,53 @@
 # Validation record
 
-The following checks were completed on 2026-08-02 through 2026-08-27 UTC
-against the source and artifacts in this workspace. They are reproducibility
+## Output-key nullifier release (v0.5, 2026-09-05 UTC)
+
+These checks cover the authenticated output key added to the guest journal and
+the deployment-wide `usedOutputKey` settlement nullifier. They are engineering
 evidence, not an independent security audit.
+
+- `cargo fmt --all -- --check` and strict workspace Clippy passed.
+- `cargo test --workspace --locked`: 35 passed, with one ignored fixture printer.
+  All four standard/subaddress and primary/additional-key variants authenticate
+  the exact output key. A regression constructs distinct synthetic txids, swap
+  messages, and heights with the same output key and verifies both journals;
+  its RandomX callback is mocked, as in the other native predicate tests.
+- Solidity formatting and lint passed. The 34 unit/fuzz tests and four
+  deployment-script tests passed; both invariants passed with 512 runs and
+  65,536 handler calls each. Regressions cover a reused key under a fresh txid,
+  fresh outputs to a reused address, output-key proof binding, and rollback of
+  both nullifiers when proof verification or payout fails.
+- Four read-only mainnet fork tests passed via `https://ethereum.publicnode.com`:
+  the gateway accepts both retained historical proofs, while the new production
+  contract rejects their journals without output keys. The first attempted
+  endpoint, `ethereum-rpc.publicnode.com`, failed DNS resolution.
+- The locked SP1 v6.3.1 Docker build used a clean worktree of the pinned RandomX
+  revision. The guest ELF is 421,120 bytes (496 bytes larger than v0.4), SHA-256
+  `be153ce017264b9724a3111fa2d166d24cec7e224f8528c3503a7e975c592bac`.
+- The complete ELF executed successfully through the SP1 6.3.1 light executor
+  with one gas-trace slot. A temporary inspection binary ran the retained
+  1,038-byte witness and compared the exact 352-byte journal to the native
+  fixture. It measured 6,467,336,252 cycles and 7,818,180,139 PGU, increases of
+  342 cycles and 576 PGU over v0.4. The journal SHA-256 is
+  `9b9bdc905f3818a483e56b3289f499afcf000e59d0a2019753ea30ccd97d333d`.
+  The inspection binary was removed from source after measurement.
+- All 12 isolated proof-tool tests and strict release Clippy passed, including
+  independent derivation of the EVM vkey and Succinct Network VK hash from the
+  pinned ELF. The identifiers and measurements are in `artifacts/MANIFEST.json`.
+- Solidity runtime is 6,224 bytes, unlinked Keccak-256
+  `0x38d317a534806aa2514beee0dcfedc0a7b412a272148c5bb33d2d672f6bf253b`.
+  The updated refund-path derivation retains a conservative 25,047-gas margin.
+
+No paid proof request, Ethereum transaction, or deployment was made for v0.5.
+A fresh fulfilled proof and its local/gateway verification remain required
+before deployment. Both retained proof directories below belong to superseded
+identities and cannot satisfy that gate.
+
+## Archived v0.4 validation
+
+The remainder records checks completed on 2026-08-02 through 2026-08-27 UTC
+against v0.4 source and artifacts. References to the current release or proof
+in this archived record mean v0.4, not the output-key nullifier release.
 
 ## Guest and predicate
 

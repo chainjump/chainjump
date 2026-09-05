@@ -46,6 +46,9 @@ contract EthXmrIntentSwap {
     uint256 public intentCounter;
     mapping(bytes32 swapId => LiveSwap swap) private _liveSwaps;
     mapping(bytes32 txid => bool consumed) public usedTxid;
+    // Fresh Monero txids can repeat an output key and its already-spent key image.
+    // Consume settled output keys as well, while allowing recipient address reuse.
+    mapping(bytes32 outputKey => bool consumed) public usedOutputKey;
     uint256 private _reentrancyStatus;
 
     event IntentCreated(
@@ -81,6 +84,7 @@ contract EthXmrIntentSwap {
     error SettlementDeadlineReached();
     error SettlementDeadlineNotReached();
     error TransactionAlreadyUsed();
+    error OutputAlreadyUsed();
     error ProofVerificationFailed();
     error EthTransferFailed(address recipient, uint256 amount);
 
@@ -195,7 +199,10 @@ contract EthXmrIntentSwap {
     }
 
     /// @notice Settle during the awarded interval using the fixed combined proof.
-    function settle(bytes32 swapId, bytes32 txid, bytes calldata proof) external nonReentrant {
+    function settle(bytes32 swapId, bytes32 txid, bytes32 outputKey, bytes calldata proof)
+        external
+        nonReentrant
+    {
         LiveSwap storage swap = _getLiveSwap(swapId);
         address winner = swap.bestSolver;
         if (winner == address(0)) revert NoWinningSolver();
@@ -203,6 +210,7 @@ contract EthXmrIntentSwap {
         if (block.timestamp < swap.auctionEndTimestamp) revert AuctionNotEnded();
         if (block.timestamp >= swap.deadlineTimestamp) revert SettlementDeadlineReached();
         if (usedTxid[txid]) revert TransactionAlreadyUsed();
+        if (usedOutputKey[outputKey]) revert OutputAlreadyUsed();
 
         bytes memory publicValues = abi.encode(
             swapId,
@@ -210,7 +218,8 @@ contract EthXmrIntentSwap {
             swap.bestXmrAmount,
             swap.minPaymentHeight,
             swap.randomxDifficulty,
-            txid
+            txid,
+            outputKey
         );
         if (proof.length < 4 || bytes4(proof[:4]) != SP1_VERIFIER_SELECTOR) {
             revert ProofVerificationFailed();
@@ -223,6 +232,7 @@ contract EthXmrIntentSwap {
         uint256 principal = swap.ethPrincipal;
         uint256 payout = principal + (principal * BOND_BPS) / 10_000;
         usedTxid[txid] = true;
+        usedOutputKey[outputKey] = true;
         delete _liveSwaps[swapId];
         emit SwapSettled(swapId, txid);
         _sendEthExact(winner, payout);

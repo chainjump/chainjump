@@ -69,6 +69,7 @@ impl Default for Config {
 struct Fixture {
     witness: Witness,
     txid: [u8; 32],
+    output_key: [u8; 32],
     work_blob: Vec<u8>,
     other_valid_address: [u8; 95],
 }
@@ -475,6 +476,7 @@ fn fixture(config: Config) -> Fixture {
     Fixture {
         witness,
         txid: payment_txid,
+        output_key,
         work_blob,
         other_valid_address,
     }
@@ -501,7 +503,8 @@ fn complete_predicate_accepts_all_supported_payment_variants() {
             let values = verify_zero(&candidate).unwrap();
             assert_eq!(values.statement, candidate.witness.statement);
             assert_eq!(values.txid, candidate.txid);
-            assert_eq!(values.abi_encode().len(), 320);
+            assert_eq!(values.output_key, candidate.output_key);
+            assert_eq!(values.abi_encode().len(), 352);
         }
     }
 }
@@ -906,6 +909,7 @@ fn print_sp1_execution_fixture() {
     let expected = PublicValues {
         statement: candidate.witness.statement.clone(),
         txid: candidate.txid,
+        output_key: candidate.output_key,
     }
     .abi_encode();
     println!(
@@ -913,4 +917,109 @@ fn print_sp1_execution_fixture() {
         hex::encode(candidate.witness.encode().unwrap())
     );
     println!("public_values={}", hex::encode(expected));
+}
+
+// Synthetic transactions and mocked RandomX isolate the output identity carried
+// into settlement; the contract must consume this identity independently of txid.
+#[test]
+fn fresh_transaction_and_swap_proof_commit_the_same_reused_output_key() {
+    for kind in [AddressKind::Standard, AddressKind::Subaddress] {
+        for selector in [KeySelector::Primary, KeySelector::Additional] {
+            let first = fixture(Config {
+                kind,
+                selector,
+                ..Config::default()
+            });
+            let mut second = fixture(Config {
+                kind,
+                selector,
+                payment_height: Config::default().payment_height + 1000,
+                minimum_height: Config::default().minimum_height + 1000,
+                ..Config::default()
+            });
+            let (spend, view, _) = address_material(kind, 0);
+            let secret = match selector {
+                KeySelector::Primary => scalar(13),
+                KeySelector::Additional => scalar(22),
+            };
+            let shared = shared_secret(secret, view);
+            let output = output_material(spend, shared, 1, Config::default().payment_amount).0;
+            assert_eq!(first.witness.output_index, second.witness.output_index);
+            assert!(first
+                .witness
+                .payment_prefix
+                .windows(32)
+                .any(|k| k == output));
+            assert!(second
+                .witness
+                .payment_prefix
+                .windows(32)
+                .any(|k| k == output));
+
+            // Change the synthetic transaction's input image and prunable hash,
+            // retaining the recipient, selected transaction key, output index,
+            // selected output key and valid amount/commitment derivation.
+            let image_offset = second
+                .witness
+                .payment_prefix
+                .windows(32)
+                .position(|w| w == [0x55; 32])
+                .unwrap();
+            second.witness.payment_prefix[image_offset..image_offset + 32]
+                .copy_from_slice(&point(scalar(999)).compress().to_bytes());
+            second.witness.prunable_hash = [0xa6; 32];
+            second.witness.statement.swap_id = [0x22; 32];
+            second.txid = txid(
+                &second.witness.payment_prefix,
+                &second.witness.rct_base,
+                second.witness.prunable_hash,
+            );
+            assert_ne!(first.txid, second.txid);
+
+            // The old proof fails, but the retained transaction secret signs
+            // a fresh, valid outgoing proof bound to the new swap and txid.
+            let address =
+                crate::monero::decode_mainnet_address(&second.witness.statement.recipient_address)
+                    .unwrap();
+            assert_eq!(
+                crate::monero::verify_payment(&second.witness, &address),
+                Err(VerifyError::PaymentProof)
+            );
+            second.witness.out_proof = make_out_proof(
+                second.witness.statement.swap_id,
+                second.txid,
+                kind,
+                spend,
+                view,
+                secret,
+            );
+            assert_ne!(first.witness.out_proof, second.witness.out_proof);
+
+            // Rebuild the synthetic inclusion commitment for the new txid.
+            let miner_txid = verify_miner_transaction(&second.witness.miner_transaction)
+                .unwrap()
+                .0;
+            let other_txid = [0x99; 32];
+            let payment_pair = hash_pair(second.txid, other_txid);
+            let root = hash_pair(miner_txid, payment_pair);
+            second.witness.miner_path = vec![payment_pair];
+            second.witness.payment_path = vec![other_txid, miner_txid];
+            second.witness.linked_blocks = vec![hashing_blob([0x44; 32], root, 3, 2)];
+            second.work_blob = second.witness.linked_blocks[0].clone();
+            assert!(
+                second.witness.statement.min_payment_height
+                    > first.witness.statement.min_payment_height
+            );
+            let first_values = verify_zero(&first).unwrap();
+            let second_values = verify_zero(&second).unwrap();
+            assert_ne!(first_values.txid, second_values.txid);
+            assert_ne!(
+                first_values.statement.swap_id,
+                second_values.statement.swap_id
+            );
+            assert_eq!(first_values.output_key, output);
+            assert_eq!(second_values.output_key, output);
+            assert_eq!(&second_values.abi_encode()[192..224], &output);
+        }
+    }
 }

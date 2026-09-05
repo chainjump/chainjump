@@ -23,7 +23,10 @@ accepted proof establishes that:
   private key meets the requested little-endian difficulty.
 
 The public journal binds the deployment-domain swap ID, exact 95-byte recipient,
-winning amount, minimum height, difficulty, and derived Monero transaction ID.
+winning amount, minimum height, difficulty, derived Monero transaction ID, and
+authenticated selected output key. The contract consumes both the transaction
+ID and output key on successful settlement. A fresh txid cannot reuse a
+previously settled output, while fresh outputs to a reused address remain valid.
 
 ## What it does not say
 
@@ -37,7 +40,9 @@ In particular, the proof does not establish:
 - that the recipient can spend the output on the canonical Monero chain;
 - that work occurred after intent creation or before the EVM deadline;
 - independent work for swaps whose histories share a qualifying work blob; or
-- uniqueness outside one settlement-contract deployment.
+- uniqueness outside the selected outputs of successful settlements in this
+  deployment. Earlier external payments, unselected outputs, failed or expired
+  swaps, and other deployments remain outside the output-key nullifier guarantee.
 
 The design explicitly assumes that sufficient chosen-key target work cannot be
 obtained for a work block that was never included in the configured Monero
@@ -57,7 +62,8 @@ narrower and different trust model from a Monero light client.
   late.
 - Solvers must also preflight the amount, height, difficulty, link budget,
   proving latency, EVM deadline, and replacement-refund behavior before bidding.
-- A solver must use a distinct Monero transaction ID per swap in this deployment.
+- A solver must use a distinct Monero transaction ID and selected output key per
+  successful swap in this deployment.
 - A bidding address that cannot accept a 10,000-gas ETH call accepts permanent
   forfeiture risk when displaced.
 - Contract users and winners must be able to accept exact native-ETH terminal
