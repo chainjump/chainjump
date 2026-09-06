@@ -77,6 +77,16 @@ target/release/chainjump-network-prover validate \
 
 `validate` performs no network access and cannot submit a request.
 
+The 2026-09-06 host dependency patch updates only `h2` to 0.4.16 and
+`chacha20` to 0.10.2 in this package's lockfile. It removes
+`RUSTSEC-2026-0258` and the yanked-version warning without changing SP1 6.3.1,
+the root guest lockfile, the guest ELF, or either program-key identifier.
+`cargo audit --deny yanked` passes; nine upstream maintenance warnings and two
+`lru` unsoundness warnings remain for separate review. All 12 release-profile
+tests pass, including local derivation of both program-key identifiers from
+the retained ELF. This host-only patch does not require a new network proof.
+The current guest's already-pending fresh-proof release gate is unchanged.
+
 Run the complete fixed guest independently before providing any requester key.
 This executes 6.47 billion SP1 instructions, so it is materially slower than
 the identity-only `validate` command. SP1 6.3.1 gas metering requires roughly
