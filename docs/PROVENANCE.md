@@ -108,7 +108,10 @@ version-16 mainnet hashing blob. Unsupported versions and encodings fail closed.
 - metadata hash: none
 - CBOR metadata: disabled
 - `foundry.toml` SHA-256:
-  `817705b84f9a52cdfd64239f9b9811aafc5c95f805863228efc5d780d148f435`
+  `16df00baea4819b0c7024fdf76c3f0322a73ce57d10757d7bb8847dc78d9edf3`
+
+The current-proof fork tests add read-only access to their public evidence
+directory. Compiler, optimizer, EVM, and bytecode settings are unchanged.
 
 `docs/GAS_DERIVATION.md` records the exact unlinked runtime size, digest,
 refund opcode sequence, and conservative threshold proof. Constructor
@@ -129,10 +132,15 @@ prefix `0x4388a21c`. The complete verifier-key hash is
 Proofs for every other SP1 circuit version or proof system fail before the
 gateway call.
 
-The optional fork test checks that address has code on chain ID 1 and accepts
-the historical parent-guest proof through
-`verifyProof(bytes32,bytes,bytes)`. The proof's program identity, request,
-execution, cost, locally verified SDK serialization, EVM encoding, public
-journal, and diagnostic history are recorded in
-`evidence/network-proof/README.md`. That proof predates the current guest
-identity and cannot authorize settlement under the current vkey.
+The optional fork tests check that address has code on chain ID 1 and accepts
+the current parent-guest proof through `verifyProof(bytes32,bytes,bytes)` and
+the production settlement path. On 2026-09-06, all six current/historical
+cases passed through two independent providers at finalized block 25,920,368.
+The current proof's identity, request, execution, cost observations, locally
+verified SDK serialization, EVM encoding, public journal, and Ethereum checks
+are recorded in `evidence/current-network-proof/README.md`.
+
+Historical proofs remain under `evidence/v0.4-network-proof` and
+`evidence/network-proof`. Their gateway acceptance and rejection by the
+current production journal are covered separately; neither can authorize
+settlement under the current vkey.

@@ -57,6 +57,13 @@ public values:   352 bytes; SHA-256 9b9bdc905f3818a483e56b3289f499afcf000e59d0a2
 
 ## Build and offline validation
 
+The current v0.5 proof was fulfilled and locally/gateway verified on
+2026-09-06. Public evidence is retained in
+[`../evidence/current-network-proof`](../evidence/current-network-proof/README.md),
+including the two-provider production-settlement fork checks. Reuse that
+evidence for verification of this unchanged guest; a new paid request is not
+needed merely to repeat the release checks.
+
 Run from the `chainjump` repository root. Keeping the target directory at the
 root lets this host-only nested workspace reuse the SP1 dependency cache
 without entering the guest workspace or changing its lockfile.
@@ -85,7 +92,8 @@ the root guest lockfile, the guest ELF, or either program-key identifier.
 `lru` unsoundness warnings remain for separate review. All 12 release-profile
 tests pass, including local derivation of both program-key identifiers from
 the retained ELF. This host-only patch does not require a new network proof.
-The current guest's already-pending fresh-proof release gate is unchanged.
+The current guest's previously pending fresh-proof gate was subsequently
+closed by the evidence linked above.
 
 Run the complete fixed guest independently before providing any requester key.
 This executes 6.47 billion SP1 instructions, so it is materially slower than

@@ -8,7 +8,7 @@ ETH, or deployer funds.
 ## 1. Freeze and reproduce the guest
 
 Check out this repository and `randomx-sp1` as siblings. The latter must be at
-the clean revision recorded in `PROVENANCE.md`. From this repository:
+the clean revision recorded in `artifacts/MANIFEST.json`. From this repository:
 
 ```bash
 release_build="$(mktemp -d)"
@@ -33,8 +33,11 @@ test "$derived_vkey" = "$expected_vkey"
 Execute the complete ELF on the retained predicate fixture. The exact release
 ELF must have a fresh fulfilled parent proof, successful SP1 6.3.1 local
 verification, and successful read-only gateway call before deployment. This
-gate is pending for the v0.5 guest and its 352-byte journal. The proofs under
-`evidence/current-network-proof/` (v0.4) and `evidence/network-proof/` belong to
+gate passed on 2026-09-06 for the v0.5 guest and its 352-byte journal; the
+retained bundle is under `evidence/current-network-proof/`. Both providers
+also passed the production-settlement fork tests at finalized block 25,920,368.
+Recheck the retained evidence and live verifier before deployment. The proofs
+under `evidence/v0.4-network-proof/` and `evidence/network-proof/` belong to
 superseded guest identities and cannot satisfy this step.
 A proof or vkey from that historical identity or from the standalone RandomX
 repository is not reusable. Any ELF change creates a new identity and requires
@@ -68,7 +71,7 @@ Run all checks from a clean source tree:
 cargo fmt --all -- --check
 cargo test --workspace --locked
 cargo clippy --workspace --all-targets --locked -- -D warnings
-forge test
+forge test --threads 1
 forge lint
 forge build --sizes
 ```

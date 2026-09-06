@@ -140,20 +140,35 @@ The current release identity is:
 `artifacts/MANIFEST.json` binds those values to the source, toolchain, RandomX,
 Monero, Solidity, and verifier pins used for this build.
 
-The v0.5 identity still requires a fresh fulfilled proof before deployment.
-The preceding v0.4 identity has this retained mainnet proof:
+The current v0.5 identity has a fresh fulfilled mainnet proof, verified on
+2026-09-06:
+
+| Item | Value |
+| --- | --- |
+| [Network request](https://explorer.succinct.xyz/request/0x1cccc0d3eee0353b6c6b0373a9793080dfebcc02557aa03f0cdcccddc848ca22) | `0x1cccc0d3…c848ca22`; fulfilled in 245 seconds |
+| [SDK proof](evidence/current-network-proof/proof.bin) | 2,046 bytes; SHA-256 `29ef3bdbd1795bc11d155f985dfd92680a02120e336e2598a99bda00c53c0830` |
+| [EVM proof](evidence/current-network-proof/proof-evm.hex) | 356 decoded bytes; exact 352-byte journal |
+| Observed balance debit | 0.416666007818182372 PROVE; network settlement still pending at capture |
+| Verification | SP1 local verification; gateway checks and all six production/historical fork tests through two Ethereum providers |
+
+The [current evidence bundle](evidence/current-network-proof/README.md)
+records the request, caps, balances, canonical Ethereum block, negative checks,
+and checksums. This satisfies the guest's standalone release-proof gate, not
+the separate live deployment test or independent-review requirements.
+
+The preceding v0.4 identity has this archived mainnet proof:
 
 | Item | Value |
 | --- | --- |
 | [Network request](https://explorer.succinct.xyz/request/0xf09870e6071c33d089d712c49fc8f90f13565842aa44d3526c880c5b08712beb) | `0xf09870e6…08712beb` |
 | Execution | 6,467,335,910 cycles; 7,818,179,563 PGU |
-| [SDK proof](evidence/current-network-proof/proof.bin) | 2,013 bytes; SHA-256 `3527714c38d0c8eac9bb720d58045ccef2d0d2d588952b0e6f5d33b0366e28e6` |
-| [EVM proof](evidence/current-network-proof/proof-evm.hex) | 356 decoded bytes |
+| [SDK proof](evidence/v0.4-network-proof/proof.bin) | 2,013 bytes; SHA-256 `3527714c38d0c8eac9bb720d58045ccef2d0d2d588952b0e6f5d33b0366e28e6` |
+| [EVM proof](evidence/v0.4-network-proof/proof-evm.hex) | 356 decoded bytes |
 | Cost | 0.447761007818179563 PROVE |
 | Verification | SP1 local verification, two Ethereum-mainnet gateway calls, and v0.4 production settlement fork tests passed |
 
 Full v0.4 request, identity, cost, verification, and checksum evidence is in
-[evidence/current-network-proof/README.md](evidence/current-network-proof/README.md).
+[evidence/v0.4-network-proof/README.md](evidence/v0.4-network-proof/README.md).
 
 The retained mainnet proof below is historical and belongs only to ELF
 `b62845cf…74f27a52` / vkey `0x00a52d9a…5e0da2`:
@@ -172,8 +187,9 @@ Full historical request, cost, diagnostic, and checksum evidence is in
 ## Deploy
 
 Deployment is intentionally a separate, explicit operation. The current parent
-proof gate is pending; deployment also requires selected immutable economic
-parameters, an Ethereum mainnet RPC endpoint, and a funded deployer key. Follow
+proof gate passed on 2026-09-06. Public launch still requires independent
+reviews and the solver-driven deployment test. Deployment requires selected
+immutable economic parameters, an Ethereum mainnet RPC endpoint, and a funded deployer key. Follow
 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md); do not deploy solely from the quick
 commands in this README.
 

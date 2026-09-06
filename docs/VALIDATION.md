@@ -1,5 +1,52 @@
 # Validation record
 
+## Current v0.5 release proof (2026-09-06 UTC)
+
+The retained 421,160-byte combined guest now has its own fulfilled mainnet
+Groth16 proof. Request
+`0x1cccc0d3eee0353b6c6b0373a9793080dfebcc02557aa03f0cdcccddc848ca22`
+was fulfilled by Mintair 2 in 245 seconds. This closes the standalone guest
+proof gate; it does not complete the solver-driven deployment test or the
+independent-review requirements.
+
+- The complete local execution and network execution both reported exactly
+  6,467,340,508 cycles and 7,818,182,372 PGU. The public journal is exactly
+  352 bytes, SHA-256
+  `9b9bdc905f3818a483e56b3289f499afcf000e59d0a2019753ea30ccd97d333d`.
+- SP1 SDK 6.3.1 locally verified the downloaded proof with the locally
+  derived key. Both program-key identifiers and the ELF hash are unchanged.
+- Two independent Ethereum-mainnet providers accepted the proof at finalized
+  block 25,920,368, hash
+  `0xde5ad25c3035aaa6dd77ab27c9a4503d0c4af65708c23f9fb5e20c0d0227b8b3`.
+  Both rejected the old vkey, a changed output-key word, changed proof bytes,
+  and empty proof bytes. The requester's read-only gateway command also passed.
+- All six `SP1GatewayForkTest` cases passed without skips through each
+  provider. The current proof settles through the production contract,
+  pays the winner, consumes the txid and recipient-bound output nullifier,
+  and deletes the live record. A substituted output key reverts without
+  consuming either map or paying out. Pre-existing unallocated ETH at the
+  deterministic fork deployment address remains unchanged.
+- `cargo test --workspace --locked --offline -j 1` passes all 35 native tests,
+  with the fixture printer intentionally ignored. The separate requester's
+  12 release-profile tests pass with `--locked --offline`.
+- `forge test --threads 1` passes all 42 offline tests, including both
+  512-run/65,536-call invariants; the six mainnet tests were then run explicitly
+  through both providers as described above. Use the explicit CLI thread limit:
+  an initial invocation without it exposed process-environment interference
+  between deployment-script test cases. Solidity formatting and lint pass.
+- The unchanged guest, lockfile, source checksums, and production runtime are
+  retained. Changes are public proof evidence, verification tests, and
+  release documentation; the new Foundry file permission is read-only.
+
+Exactly one paid request was submitted, with a 10-PROVE operator ceiling and
+an 8.316666-PROVE signed worst-case cost. The observed requester balance debit
+was 0.416666007818182372 PROVE; network settlement was still marked unsettled
+at evidence capture. No Ethereum or Monero transaction was signed or
+broadcast. See [`evidence/current-network-proof`](../evidence/current-network-proof/README.md)
+for public receipts, cost observations, and checksums. The previous v0.4
+bundle is preserved byte-for-byte under `evidence/v0.4-network-proof`.
+Records below describe earlier release states.
+
 ## Recipient-bound output nullifier (2026-09-05 UTC)
 
 Settlement now consumes `keccak256(abi.encode(recipientAddress, outputKey))`.
@@ -209,7 +256,7 @@ The requester balance moved from 39.046965468800847946 to
 38.599204460982668383 PROVE, an exact cost of 0.447761007818179563 PROVE. The
 request's signed worst case was 8.947761 PROVE under an explicit 10-PROVE
 operator cap. All current evidence and checksums are retained in
-`evidence/current-network-proof/`.
+`evidence/v0.4-network-proof/`.
 
 During the first live registration preflight, validation exposed that SP1's
 BN254-compressed Ethereum vkey and native Succinct Network VK hash are distinct
