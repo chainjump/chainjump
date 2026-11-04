@@ -1,5 +1,9 @@
 # Build and source provenance
 
+The SP1 6.10.0 build is identified by `artifacts/MANIFEST.json` and its checksum
+files. The detailed SP1 6.3.1 build and proof record below is retained as history;
+its proofs do not cover the upgraded ELF.
+
 This file records the inputs used to identify the release guest and Solidity
 runtime. Artifact-specific hashes are recorded in `artifacts/SHA256SUMS` and the
 artifact manifest.
@@ -10,46 +14,73 @@ artifact manifest.
 - Repository location: `SPECIFICATION.md`
 - SHA-256: `49c5cf798527382f113b9d0de82719efa94091fc73d340361a521e4fb999bf10`
 
+The recipient-bound output nullifier changes the specification and Solidity
+runtime while preserving every guest source checksum, the retained ELF, and
+both verification-key identifiers.
+
 ## Guest inputs
 
-The current guest and host SDK use SP1 **6.10.0**. Exact ELF hashes, both
-verification-key identifiers, source pins and execution measurements are in
-[`artifacts/MANIFEST.json`](../artifacts/MANIFEST.json). The EVM vkey and native
-Succinct Network VK hash are different encodings of the same verifying key.
-Both are derived locally from the complete parent ELF using the light prover;
-key setup does not generate a proof or contact the prover network.
+SP1 derives two identifiers from the same guest verifying key. Ethereum uses
+the BN254-compressed program vkey
+`0x001b23c8e36754d79a501db878ef6c9e79ed97901e108b243d3564550a0bee1d`;
+Succinct Network program registration and requests use the native digest
+`0x0d91e47159d535e64a03b70f0ef6c9e74f6cbc8078422c907a6ac8aa0a0bee1d`.
+The release requester derives and checks both from the retained ELF.
 
-- Docker image: `ghcr.io/succinctlabs/sp1:v6.10.0`
+- SP1 guest/SDK version: `6.3.1`
+- Docker image: `ghcr.io/succinctlabs/sp1:v6.3.1`
 - Image digest:
-  `sha256:9363a70004271de441e863612c7aefbbc5c36f371f111cd8abb1672fa5ea99f1`
-- `cargo-prove`: 6.10.0, commit `d83ed91`
-- Succinct Rust: `succinct-1.96.0-64bit-v3`
-- Host Rust: `1.97.1`
-- Two independent locked Docker builds produced byte-identical guests; see
-  `artifacts/reproducibility.json` and `artifacts/SOURCE_SHA256SUMS`.
+  `sha256:0942a27dbe8e38f4b14f3732e779df4027b17bde93e9fbc9e8c773c15eb63400`
+- `Cargo.lock` SHA-256:
+  `f2fbe63b5a84bc50ca706bf0b6fa05a2351f3efdad952e2a12baabeb06d834e4`
+- Vkey CLI: installed `cargo-prove` from the exact `v6.3.1` tag,
+  commit `8252c2905ce32964df68248117015c61ebb854db`, binary SHA-256
+  `e21aa7bd13ace2049ca5115ba89236cbf1d3cf716aa6dafc35c10fab6ac7e969`
+- Adjacent `randomx-sp1` revision:
+  `957851b4b16a961c350cb45dab11f5409bcda407`
+- Adjacent description at build: `v0.1.1`, clean worktree
 
-Cargo requires RandomX version 0.1.1. Its relative path dependency must be
-checked out at the exact revision in the manifest, as a sibling named
-`randomx-sp1`. The Docker build receives their common parent through
-`--workspace-directory`. The source-checksum manifest includes the RandomX
-sources and can be checked from the Chainjump repository root.
+Cargo requires version 0.1.1 to reject older sibling checkouts. The dependency
+is a relative path, so its version alone does not cryptographically pin it.
+Reproduction requires checking out that exact clean revision as a sibling named
+`randomx-sp1`. The Docker build must receive their common parent through
+`--workspace-directory`; the default single-repository mount cannot resolve
+the dependency.
 
-The RandomX dependency retains its canonical differential corpus and the
-superscalar high-multiply scheduling correction. Its standalone ELF has a
-different identity and cannot supply this parent guest's proof or vkey.
-The SP1 upgrade preserves the 352-byte journal and private witness encoding.
+The RandomX dependency is treated as trusted for this implementation. Its
+repository retains its own differential corpus, reproducible standalone ELF,
+vkey, live-network proof, and attribution. None of that standalone program
+identity transfers to this parent guest.
 
-Difficulty arithmetic uses `num-bigint` 0.4.8 with default features disabled.
-The preceding fixed-limb implementation remains test-only as an independent
+Version 0.1.1 corrects superscalar high-multiply register reuse and instruction
+group parameters. Its `hash(key, blob)` API is unchanged, but the corrected
+implementation requires a rebuilt Chainjump ELF and new program identities.
+The 352-byte output-key journal and private witness encoding are unchanged.
+
+Difficulty arithmetic uses `num-bigint` 0.4.8 with default features disabled,
+locked to crates.io checksum
+`c89e69e7e0f03bea5ef08013795c25018e101932225a656383bd384495ecc367`.
+The preceding fixed-limb arithmetic body remains test-only as an independent
 oracle for exact boundaries and 10,000 wide pseudo-random inputs.
 
-The current guest lockfile audit reports no known vulnerabilities and the
-upstream `bincode 1.3.3` maintenance warning. The isolated host requester audit
-still reports `RUSTSEC-2026-0387` in `crypto-bigint 0.5.5`, plus maintenance
-warnings. Its patched major version is incompatible with the current
-SP1/elliptic-curve dependency line. Exact findings are retained in
-`artifacts/dependency-audit.json`; this is not a clean host dependency audit.
-The requester and its offline inspection example do not enter the guest ELF.
+Program-key setup is local. SP1's `NetworkProver::setup` name refers to the
+client used for remote proof requests, but in v6.3.1 that method delegates to
+the client's in-process `SP1LightNode`, which disassembles the ELF and runs the
+CPU setup implementation locally. The historical proof client derived its vkey
+that way before requesting a remote proof. The current vkey is also reproduced
+locally with the installed `cargo-prove` vkey command; neither identity accepts
+a vkey supplied by a remote fulfiller.
+
+A RustSec advisory scan on 2026-08-02 reported no known vulnerabilities in the
+125 locked crates. It reported one allowed maintenance warning,
+`RUSTSEC-2025-0141`, for `bincode 1.3.3`. That crate is an upstream transitive
+dependency of the pinned `sp1-zkvm`/`sp1-lib` 6.3.1 stack; it is not selected
+directly by this project. Reassess the warning when upgrading SP1.
+
+The isolated `network-prover` host package has its own lockfile and directly
+uses `bincode 1.3.3` only to serialize SP1's public test stdin in the network
+wire format. That testing and release-evidence package is excluded from the
+guest source checksums and does not enter the guest ELF, vkey, or protocol.
 
 ## Monero sources and formats
 
@@ -106,7 +137,14 @@ Proofs for every other SP1 circuit version or proof system fail before the
 gateway call.
 
 The optional fork tests check that address has code on chain ID 1 and accepts
-a proof for the current parent guest through `verifyProof(bytes32,bytes,bytes)`
-and the production settlement path. Fresh proof and gateway validation remain
-pending for SP1 6.10.0. Superseded guest/proof bundles have been removed. No live
-RPC test, paid proof request or transaction was performed for this upgrade.
+the current parent-guest proof through `verifyProof(bytes32,bytes,bytes)` and
+the production settlement path. On 2026-09-06, all six current/historical
+cases passed through two independent providers at finalized block 25,920,368.
+The current proof's identity, request, execution, cost observations, locally
+verified SDK serialization, EVM encoding, public journal, and Ethereum checks
+are recorded in `evidence/current-network-proof/README.md`.
+
+Historical proofs remain under `evidence/v0.4-network-proof` and
+`evidence/network-proof`. Their gateway acceptance and rejection by the
+current production journal are covered separately; neither can authorize
+settlement under the current vkey.

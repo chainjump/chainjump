@@ -10,11 +10,6 @@ protocol is production-safe. The specification requires independent review of
 the guest, Solidity accounting, verifier integration, cryptography, economics,
 and privacy disclosures before real funds are used.
 
-The SP1 6.10.0 guest is a locally rebuilt candidate. Its new program identity
-requires fresh network proof and gateway validation before deployment. Older
-guest artifacts and proofs have been removed. No live network test or
-transaction was performed for this upgrade.
-
 ## What is implemented
 
 - `crates/protocol`: canonical witness decoding and Monero parsing,
@@ -33,7 +28,8 @@ transaction was performed for this upgrade.
   release evidence only. It plays no role in the Chainjump protocol and is not
   used or trusted by the guest, contract, or production solver.
 
-The current local validation record is in [docs/VALIDATION.md](docs/VALIDATION.md).
+The current local validation record and clearly separated historical
+live-proof/gateway evidence are in [docs/VALIDATION.md](docs/VALIDATION.md).
 
 The contract consumes the Monero txid and
 `keccak256(abi.encode(recipientAddress, outputKey))` on successful settlement.
@@ -72,7 +68,7 @@ pre-bid requirement is specified in [SPECIFICATION.md](SPECIFICATION.md#21-inten
 ## Pinned dependencies
 
 The guest uses the adjacent trusted `../randomx-sp1` v0.1.1 checkout at commit
-`a51cbed4e364e0a346e9e3f1c48e7468757d081b`. This source retains the corrected RandomX
+`6efd6ec399e270877ea447473c6d3566859cd398`. This release corrects RandomX
 superscalar high-multiply scheduling. Cargo requires version 0.1.1, and a
 reproducible Docker build must mount both sibling repositories at the pinned
 revisions. Full provenance is in [docs/PROVENANCE.md](docs/PROVENANCE.md).
@@ -86,28 +82,29 @@ Rust predicate tests and static checks:
 
 ```bash
 cargo fmt --all -- --check
-cargo test --release --workspace --locked
+cargo test --release --workspace --locked -- --test-threads=1
 cargo clippy --release --workspace --all-targets --locked -- -D warnings
 ```
 
 Solidity unit/fuzz, stateful invariant, and lint checks:
 
 ```bash
-forge test --threads 1 --no-match-contract SP1GatewayForkTest
+forge test
 forge lint
 ```
 
-After fresh proof evidence has been produced in `evidence/current-network-proof`,
-the optional read-only Ethereum fork tests verify the current guest through
-the deployed mainnet gateway and the production settlement contract:
+The optional read-only Ethereum fork tests verify historical SP1 proofs
+through the deployed mainnet gateway and reject their old settlement journals:
 
 ```bash
 ETHEREUM_MAINNET_RPC_URL='<rpc-url>' \
   forge test --match-path contracts/test/SP1GatewayFork.t.sol -vv
 ```
 
-They spend no funds and skip when the environment variable is absent. They
-require current proof files; these are intentionally absent from this upgrade.
+They spend no funds and skip when the environment variable is absent. The
+retained proofs belong to superseded guest identities. They exercise the live
+gateway and prove that journals without the output key cannot settle the new
+contract; they do not verify the current vkey.
 
 ## Reproduce the guest
 
@@ -116,9 +113,9 @@ another, and run from this repository:
 
 ```bash
 rebuild_dir="$(mktemp -d)"
-cargo prove build --docker --tag v6.10.0 --no-docker-cache --locked \
+cargo prove build --docker --tag v6.10.0 --locked \
   --workspace-directory "$(cd .. && pwd)" \
-  -p chainjump-program --binaries chainjump-program \
+  -p chainjump-program \
   --output-directory "$rebuild_dir"
 
 sha256sum "$rebuild_dir/chainjump-program"
@@ -143,15 +140,55 @@ The current release identity is:
 `artifacts/MANIFEST.json` binds those values to the source, toolchain, RandomX,
 Monero, Solidity, and verifier pins used for this build.
 
-The SP1 6.10.0 candidate has no retained network proof. Older ELFs, keys and
-proof bundles have been removed. Obtain and verify a fresh proof for these
-exact identities before deployment; local build and execution checks do not
-close that gate.
+The SP1 6.10.0 identity has no network proof yet. The preceding SP1 6.3.1
+v0.5 identity has this retained mainnet proof, verified on 2026-09-06:
+
+| Item | Value |
+| --- | --- |
+| [Network request](https://explorer.succinct.xyz/request/0x1cccc0d3eee0353b6c6b0373a9793080dfebcc02557aa03f0cdcccddc848ca22) | `0x1cccc0d3…c848ca22`; fulfilled in 245 seconds |
+| [SDK proof](evidence/current-network-proof/proof.bin) | 2,046 bytes; SHA-256 `29ef3bdbd1795bc11d155f985dfd92680a02120e336e2598a99bda00c53c0830` |
+| [EVM proof](evidence/current-network-proof/proof-evm.hex) | 356 decoded bytes; exact 352-byte journal |
+| Observed balance debit | 0.416666007818182372 PROVE; network settlement still pending at capture |
+| Verification | SP1 local verification; gateway checks and all six production/historical fork tests through two Ethereum providers |
+
+The [SP1 6.3.1 evidence bundle](evidence/current-network-proof/README.md)
+records the request, caps, balances, canonical Ethereum block, negative checks,
+and checksums. This satisfied that guest's standalone release-proof gate, not
+the separate live deployment test or independent-review requirements.
+
+The preceding v0.4 identity has this archived mainnet proof:
+
+| Item | Value |
+| --- | --- |
+| [Network request](https://explorer.succinct.xyz/request/0xf09870e6071c33d089d712c49fc8f90f13565842aa44d3526c880c5b08712beb) | `0xf09870e6…08712beb` |
+| Execution | 6,467,335,910 cycles; 7,818,179,563 PGU |
+| [SDK proof](evidence/v0.4-network-proof/proof.bin) | 2,013 bytes; SHA-256 `3527714c38d0c8eac9bb720d58045ccef2d0d2d588952b0e6f5d33b0366e28e6` |
+| [EVM proof](evidence/v0.4-network-proof/proof-evm.hex) | 356 decoded bytes |
+| Cost | 0.447761007818179563 PROVE |
+| Verification | SP1 local verification, two Ethereum-mainnet gateway calls, and v0.4 production settlement fork tests passed |
+
+Full v0.4 request, identity, cost, verification, and checksum evidence is in
+[evidence/v0.4-network-proof/README.md](evidence/v0.4-network-proof/README.md).
+
+The retained mainnet proof below is historical and belongs only to ELF
+`b62845cf…74f27a52` / vkey `0x00a52d9a…5e0da2`:
+
+| Item | Value |
+| --- | --- |
+| [Network request](https://explorer.succinct.xyz/request/0x53193846e9c29505acd0e9e1cf1c369827f7cea8db731226de46525e98e6a860) | `0x53193846e9c29505acd0e9e1cf1c369827f7cea8db731226de46525e98e6a860` |
+| Execution | 6,457,937,827 cycles; 7,810,523,222 PGU |
+| [SDK proof](evidence/network-proof/proof.bin) | 2,015 bytes; SHA-256 `66cda682ef228337a093e04c4160d23740ff5df4c0c6aaf3e5c4a75f289ba5f9` |
+| [EVM proof](evidence/network-proof/proof-evm.hex) | 356 decoded bytes |
+| Verification | SP1 local verification and Ethereum-mainnet gateway `eth_call` passed |
+
+Full historical request, cost, diagnostic, and checksum evidence is in
+[evidence/network-proof/README.md](evidence/network-proof/README.md).
 
 ## Deploy
 
 Deployment is intentionally a separate, explicit operation. The current parent
-proof gate remains pending. Public launch also requires independent
+proof gate is pending for SP1 6.10.0; the 2026-09-06 proof covers SP1 6.3.1.
+Public launch still requires independent
 reviews and the solver-driven deployment test. Deployment requires selected
 immutable economic parameters, an Ethereum mainnet RPC endpoint, and a funded deployer key. Follow
 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md); do not deploy solely from the quick
@@ -162,15 +199,5 @@ contract bytecode. Any production-contract, compiler, optimizer, or EVM-revision
 change requires re-running the regression test and the derivation in
 [docs/GAS_DERIVATION.md](docs/GAS_DERIVATION.md).
 
-## Shared Cargo intermediates
-
-Sibling checkouts use `../.cargo-build` through `.cargo/config.toml`. Final host
-binaries remain under each repository's `target/`; existing deployment paths
-still apply. Compatible dependencies share intermediates. Incremental builds
-and development/test debug information are disabled, and release profiles are
-aligned to avoid unnecessary variants. Keep host lockfiles aligned when updating
-SP1. Do not export `CARGO_BUILD_BUILD_DIR` globally: SP1's native executor runs
-a nested Cargo build with a separate lock.
-
-The cache is disposable and can be removed when no builds are running. Guest
-reproduction uses isolated directories so it cannot reuse a previous guest build.
+Sibling Rust checkouts share compatible intermediates in `../.cargo-build`;
+final executables remain under each repository’s `target/`.

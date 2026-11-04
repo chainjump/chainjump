@@ -57,13 +57,15 @@ public values:   352 bytes; SHA-256 9b9bdc905f3818a483e56b3289f499afcf000e59d0a2
 
 ## Build and offline validation
 
-The SP1 6.10.0 guest still requires its own proof and gateway validation.
-Older release artifacts have been removed. The current validation record
-contains only offline checks.
+The earlier SP1 6.3.1 v0.5 proof was fulfilled and locally/gateway verified on
+2026-09-06. Public evidence is retained in
+[`../evidence/current-network-proof`](../evidence/current-network-proof/README.md),
+including the two-provider production-settlement fork checks. That evidence covers its original identity. The upgraded SP1 6.10.0 guest
+requires its own proof and verification.
 
-Run from the `chainjump` repository root. `.cargo/config.toml` shares compatible
-intermediates under `../.cargo-build`; the explicit target directory retains
-the requester executable at its established `target/release/` path.
+Run from the `chainjump` repository root. Keeping the target directory at the
+root lets this host-only nested workspace reuse the SP1 dependency cache
+without entering the guest workspace or changing its lockfile.
 
 ```bash
 CARGO_TARGET_DIR=target cargo test \
@@ -81,15 +83,21 @@ target/release/chainjump-network-prover validate \
 
 `validate` performs no network access and cannot submit a request.
 
-All SP1 crates are pinned to 6.10.0. Compatible Tokio, TLS and compression
-fixes are included. The raw dependency audit still reports
-`RUSTSEC-2026-0387` in transitive `crypto-bigint 0.5.5`, plus maintenance
-warnings; see `../artifacts/dependency-audit.json`.
+The 2026-09-06 host dependency patch updates only `h2` to 0.4.16 and
+`chacha20` to 0.10.2 in this package's lockfile. It removes
+`RUSTSEC-2026-0258` and the yanked-version warning without changing SP1 6.3.1,
+the root guest lockfile, the guest ELF, or either program-key identifier.
+`cargo audit --deny yanked` passes; nine upstream maintenance warnings and two
+`lru` unsoundness warnings remain for separate review. All 12 release-profile
+tests pass, including local derivation of both program-key identifiers from
+the retained ELF. This host-only patch does not require a new network proof.
+That SP1 6.3.1 guest's previously pending fresh-proof gate was subsequently
+closed by the evidence linked above.
 
 Run the complete fixed guest independently before providing any requester key.
-This executes the complete SP1 guest, so it is materially slower than
+This executes 6.50 billion SP1 instructions, so it is materially slower than
 the identity-only `validate` command. SP1 gas metering requires roughly
-2.6 GiB of shared memory even with this client's single bounded trace slot;
+2.2 GiB of shared memory even with this client's single bounded trace slot;
 ensure `/dev/shm` has at least 3 GiB free before running it:
 
 ```bash

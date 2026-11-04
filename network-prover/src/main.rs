@@ -562,7 +562,7 @@ async fn prove_or_resume(
 }
 
 async fn metered_local_executor() -> sp1_sdk::LightProver {
-    // Gas metering uses ~2.2 GiB per trace slot. One slot retains
+    // Gas metering uses ~2.2 GiB per trace slot in SP1 6.3.1. One slot retains
     // the canonical chunk size (and therefore the canonical PGU calculation)
     // while avoiding the default two-slot ~4.4 GiB shared-memory requirement.
     let options = SP1CoreOpts {
@@ -1124,18 +1124,6 @@ async fn query_quote(client: &NetworkClient) -> Result<Quote> {
     ensure!(
         price_cap >= raw_price && price_cap != 0,
         "buffered proof price cap is below the current RPC quote"
-    );
-    let network_floor = if params.network_floor_price_per_pgu.is_empty() {
-        0
-    } else {
-        parse_u64(
-            &params.network_floor_price_per_pgu,
-            "RPC minimum price per PGU",
-        )?
-    };
-    ensure!(
-        price_cap >= network_floor,
-        "quoted proof price cap is below the network minimum"
     );
     let base_fee = parse_u64(&params.base_fee, "Groth16 base fee")?;
     let cost_cap = u128::from(price_cap)
