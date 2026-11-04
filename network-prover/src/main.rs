@@ -47,11 +47,11 @@ const ETHEREUM_MAINNET_CHAIN_ID: u64 = 1;
 const GROTH16_GATEWAY: &str = "0x397A5f7f3dBd538f23DE225B51f532c34448dA9B";
 const GROTH16_ROUTE_SELECTOR: [u8; 4] = [0x43, 0x88, 0xa2, 0x1c];
 const APPROVED_ELF_SHA256: &str =
-    "69bf56208584b9c9ae04468c51211c8adc3aae309060c256b0cae498324c67b6";
+    "32c40b4af7818afbe7d4be7c95b4814ee86b816bf065179c8eb53c12c08f2ec2";
 const APPROVED_PROGRAM_VKEY: &str =
-    "0x001b23c8e36754d79a501db878ef6c9e79ed97901e108b243d3564550a0bee1d";
+    "0x006945b62356b350b569ca073dd722f3987c09f7aa0210aceb8bf592458d0796";
 const APPROVED_NETWORK_VK_HASH: &str =
-    "0x0d91e47159d535e64a03b70f0ef6c9e74f6cbc8078422c907a6ac8aa0a0bee1d";
+    "0x34a2db1155acd42d2d3940e75d722f3943e04fbd280842b35717eb24458d0796";
 const FIXTURE_WITNESS_HEX: &str = include_str!("../fixtures/witness.hex");
 const FIXTURE_PUBLIC_VALUES_HEX: &str = include_str!("../fixtures/public-values.hex");
 const TEST_PROVER_WHITELIST: &str = include_str!("../fixtures/prover-whitelist.txt");
@@ -61,8 +61,8 @@ const FIXTURE_WITNESS_SHA256: &str =
 const FIXTURE_PUBLIC_VALUES_BYTES: usize = 352;
 const FIXTURE_PUBLIC_VALUES_SHA256: &str =
     "9b9bdc905f3818a483e56b3289f499afcf000e59d0a2019753ea30ccd97d333d";
-const EXPECTED_CYCLES: u64 = 6_467_340_508;
-const EXPECTED_PGU: u64 = 7_818_182_372;
+const EXPECTED_CYCLES: u64 = 6_504_527_758;
+const EXPECTED_PGU: u64 = 7_877_040_142;
 const CYCLE_LIMIT: u64 = 8_000_000_000;
 const PGU_LIMIT: u64 = 10_000_000_000;
 const REQUEST_TIMEOUT_SECONDS: u64 = 3_600;
@@ -562,7 +562,7 @@ async fn prove_or_resume(
 }
 
 async fn metered_local_executor() -> sp1_sdk::LightProver {
-    // Gas metering uses ~2.2 GiB per trace slot in SP1 6.3.1. One slot retains
+    // Gas metering uses ~2.2 GiB per trace slot. One slot retains
     // the canonical chunk size (and therefore the canonical PGU calculation)
     // while avoiding the default two-slot ~4.4 GiB shared-memory requirement.
     let options = SP1CoreOpts {
@@ -1124,6 +1124,18 @@ async fn query_quote(client: &NetworkClient) -> Result<Quote> {
     ensure!(
         price_cap >= raw_price && price_cap != 0,
         "buffered proof price cap is below the current RPC quote"
+    );
+    let network_floor = if params.network_floor_price_per_pgu.is_empty() {
+        0
+    } else {
+        parse_u64(
+            &params.network_floor_price_per_pgu,
+            "RPC minimum price per PGU",
+        )?
+    };
+    ensure!(
+        price_cap >= network_floor,
+        "quoted proof price cap is below the network minimum"
     );
     let base_fee = parse_u64(&params.base_fee, "Groth16 base fee")?;
     let cost_cap = u128::from(price_cap)

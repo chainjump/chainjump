@@ -1,9 +1,9 @@
 # Ethereum mainnet deployment
 
-The deployment script is ready for Ethereum mainnet, but real-fund deployment
-must wait for the independent reviews listed in `SECURITY.md` and the protocol
-specification. No command here is an authorization to spend proving credits,
-ETH, or deployer funds.
+The SP1 6.10.0 candidate requires a fresh proof and gateway validation before
+deployment, in addition to the independent reviews listed in `SECURITY.md` and
+the protocol specification. No command here is an authorization to spend
+proving credits, ETH, or deployer funds.
 
 ## 1. Freeze and reproduce the guest
 
@@ -12,9 +12,9 @@ the clean revision recorded in `artifacts/MANIFEST.json`. From this repository:
 
 ```bash
 release_build="$(mktemp -d)"
-cargo prove build --docker --tag v6.3.1 --locked \
+cargo prove build --docker --tag v6.10.0 --no-docker-cache --locked \
   --workspace-directory "$(cd .. && pwd)" \
-  -p chainjump-program \
+  -p chainjump-program --binaries chainjump-program \
   --output-directory "$release_build"
 
 cmp artifacts/chainjump-program "$release_build/chainjump-program"
@@ -24,28 +24,23 @@ cmp artifacts/chainjump-program "$release_build/chainjump-program"
 Derive the vkey from the reproduced parent ELF and compare it byte-for-byte:
 
 ```bash
-derived_vkey="$(cargo prove vkey \
+derived_vkey="$(SP1_PROVER=light cargo prove vkey \
   --elf "$release_build/chainjump-program" | tail -n 1)"
 expected_vkey="$(tr -d '\r\n' < artifacts/chainjump-program.vkey)"
 test "$derived_vkey" = "$expected_vkey"
 ```
 
 Execute the complete ELF on the retained predicate fixture. The exact release
-ELF must have a fresh fulfilled parent proof, successful SP1 6.3.1 local
-verification, and successful read-only gateway call before deployment. This
-gate passed on 2026-09-06 for the v0.5 guest and its 352-byte journal; the
-retained bundle is under `evidence/current-network-proof/`. Both providers
-also passed the production-settlement fork tests at finalized block 25,920,368.
-Recheck the retained evidence and live verifier before deployment. The proofs
-under `evidence/v0.4-network-proof/` and `evidence/network-proof/` belong to
-superseded guest identities and cannot satisfy this step.
-A proof or vkey from that historical identity or from the standalone RandomX
+ELF must have a fresh fulfilled parent proof, successful SP1 6.10.0 local
+verification, and successful read-only gateway call before deployment. These
+checks remain pending for this candidate. Older release artifacts and proof
+bundles have been removed.
+A proof or vkey from an older identity or from the standalone RandomX
 repository is not reusable. Any ELF change creates a new identity and requires
 a new parent proof.
 
-The v0.5 output-key nullifier changes the settlement ABI. The RandomX v0.1.1
-correction also changes the guest identity while preserving that ABI and the
-352-byte journal. Deploy a new contract with the corrected guest's vkey and use
+The SP1 upgrade changes the guest identity while preserving the v0.5 settlement
+ABI and 352-byte journal. Deploy a new contract with the new guest's vkey and use
 the matching solver release; an existing immutable deployment cannot adopt the
 new guest through a client update.
 
@@ -69,8 +64,8 @@ Run all checks from a clean source tree:
 
 ```bash
 cargo fmt --all -- --check
-cargo test --workspace --locked
-cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --release --workspace --locked
+cargo clippy --release --workspace --all-targets --locked -- -D warnings
 forge test --threads 1
 forge lint
 forge build --sizes

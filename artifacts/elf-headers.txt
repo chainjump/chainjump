@@ -1,0 +1,72 @@
+ELF Header:
+  Magic:   7f 45 4c 46 02 01 01 00 00 00 00 00 00 00 00 00
+  Class:                             ELF64
+  Data:                              2's complement, little endian
+  Version:                           1 (current)
+  OS/ABI:                            UNIX - System V
+  ABI Version:                       0
+  Type:                              EXEC (Executable file)
+  Machine:                           RISC-V
+  Version:                           0x1
+  Entry point address:               0x7803d3e8
+  Start of program headers:          64 (bytes into file)
+  Start of section headers:          264888 (bytes into file)
+  Flags:                             0x0
+  Size of this header:               64 (bytes)
+  Size of program headers:           56 (bytes)
+  Number of program headers:         6
+  Size of section headers:           64 (bytes)
+  Number of section headers:         9
+  Section header string table index: 8
+
+Section Headers:
+  [Nr] Name              Type             Address           Offset
+       Size              EntSize          Flags  Link  Info  Align
+  [ 0]                   NULL             0000000000000000  00000000
+       0000000000000000  0000000000000000           0     0     0
+  [ 1] .rodata           PROGBITS         0000000078000190  00000190
+       0000000000005030  0000000000000000 AMS       0     0     8
+  [ 2] .eh_frame         PROGBITS         00000000780051c0  000051c0
+       0000000000000f54  0000000000000000   A       0     0     8
+  [ 3] .text             PROGBITS         0000000078007114  00006114
+       000000000003a884  0000000000000000  AX       0     0     4
+  [ 4] .data             PROGBITS         0000000078042998  00040998
+       0000000000000008  0000000000000000  WA       0     0     8
+  [ 5] .bss              NOBITS           00000000780429a0  000409a0
+       00000000000082e8  0000000000000000  WA       0     0     8
+  [ 6] .comment          PROGBITS         0000000000000000  000409a0
+       00000000000000a4  0000000000000001  MS       0     0     1
+  [ 7] .riscv.attributes RISCV_ATTRIBUTE  0000000000000000  00040a44
+       000000000000002a  0000000000000000           0     0     1
+  [ 8] .shstrtab         STRTAB           0000000000000000  00040a6e
+       0000000000000049  0000000000000000           0     0     1
+Key to Flags:
+  W (write), A (alloc), X (execute), M (merge), S (strings), I (info),
+  L (link order), O (extra OS processing required), G (group), T (TLS),
+  C (compressed), x (unknown), o (OS specific), E (exclude),
+  D (mbind), p (processor specific)
+
+Program Headers:
+  Type           Offset             VirtAddr           PhysAddr
+                 FileSiz            MemSiz              Flags  Align
+  PHDR           0x0000000000000040 0x0000000078000040 0x0000000078000040
+                 0x0000000000000150 0x0000000000000150  R      0x8
+  LOAD           0x0000000000000000 0x0000000078000000 0x0000000078000000
+                 0x0000000000006114 0x0000000000006114  R      0x1000
+  LOAD           0x0000000000006114 0x0000000078007114 0x0000000078007114
+                 0x000000000003a884 0x000000000003a884  R E    0x1000
+  LOAD           0x0000000000040998 0x0000000078042998 0x0000000078042998
+                 0x0000000000000008 0x00000000000082f0  RW     0x1000
+  GNU_STACK      0x0000000000000000 0x0000000000000000 0x0000000000000000
+                 0x0000000000000000 0x0000000000000000  RW     0x0
+  RISCV_ATTRIBUT 0x0000000000040a44 0x0000000000000000 0x0000000000000000
+                 0x000000000000002a 0x000000000000002a  R      0x1
+
+ Section to Segment mapping:
+  Segment Sections...
+   00
+   01     .rodata .eh_frame
+   02     .text
+   03     .data .bss
+   04
+   05     .riscv.attributes

@@ -28,15 +28,15 @@ spending; this list is test assignment policy, not a Chainjump protocol rule.
 ## Pinned release identity
 
 ```text
-ELF SHA-256:       69bf56208584b9c9ae04468c51211c8adc3aae309060c256b0cae498324c67b6
-program vkey:      0x001b23c8e36754d79a501db878ef6c9e79ed97901e108b243d3564550a0bee1d
-network VK hash:   0x0d91e47159d535e64a03b70f0ef6c9e74f6cbc8078422c907a6ac8aa0a0bee1d
-local cycles:      6,467,340,508
-local PGU:         7,818,182,372
+ELF SHA-256:       32c40b4af7818afbe7d4be7c95b4814ee86b816bf065179c8eb53c12c08f2ec2
+program vkey:      0x006945b62356b350b569ca073dd722f3987c09f7aa0210aceb8bf592458d0796
+network VK hash:   0x34a2db1155acd42d2d3940e75d722f3943e04fbd280842b35717eb24458d0796
+local cycles:      6,504,527,758
+local PGU:         7,877,040,142
 request cap:       8,000,000,000 cycles
 request PGU cap:   10,000,000,000 PGU
 public journal:    352 bytes
-SP1 SDK:           6.3.1
+SP1 SDK:           6.10.0
 proof mode:        Groth16
 gateway:           0x397A5f7f3dBd538f23DE225B51f532c34448dA9B
 gateway route:     0x4388a21c
@@ -57,16 +57,13 @@ public values:   352 bytes; SHA-256 9b9bdc905f3818a483e56b3289f499afcf000e59d0a2
 
 ## Build and offline validation
 
-The current v0.5 proof was fulfilled and locally/gateway verified on
-2026-09-06. Public evidence is retained in
-[`../evidence/current-network-proof`](../evidence/current-network-proof/README.md),
-including the two-provider production-settlement fork checks. Reuse that
-evidence for verification of this unchanged guest; a new paid request is not
-needed merely to repeat the release checks.
+The SP1 6.10.0 guest still requires its own proof and gateway validation.
+Older release artifacts have been removed. The current validation record
+contains only offline checks.
 
-Run from the `chainjump` repository root. Keeping the target directory at the
-root lets this host-only nested workspace reuse the SP1 dependency cache
-without entering the guest workspace or changing its lockfile.
+Run from the `chainjump` repository root. `.cargo/config.toml` shares compatible
+intermediates under `../.cargo-build`; the explicit target directory retains
+the requester executable at its established `target/release/` path.
 
 ```bash
 CARGO_TARGET_DIR=target cargo test \
@@ -84,21 +81,15 @@ target/release/chainjump-network-prover validate \
 
 `validate` performs no network access and cannot submit a request.
 
-The 2026-09-06 host dependency patch updates only `h2` to 0.4.16 and
-`chacha20` to 0.10.2 in this package's lockfile. It removes
-`RUSTSEC-2026-0258` and the yanked-version warning without changing SP1 6.3.1,
-the root guest lockfile, the guest ELF, or either program-key identifier.
-`cargo audit --deny yanked` passes; nine upstream maintenance warnings and two
-`lru` unsoundness warnings remain for separate review. All 12 release-profile
-tests pass, including local derivation of both program-key identifiers from
-the retained ELF. This host-only patch does not require a new network proof.
-The current guest's previously pending fresh-proof gate was subsequently
-closed by the evidence linked above.
+All SP1 crates are pinned to 6.10.0. Compatible Tokio, TLS and compression
+fixes are included. The raw dependency audit still reports
+`RUSTSEC-2026-0387` in transitive `crypto-bigint 0.5.5`, plus maintenance
+warnings; see `../artifacts/dependency-audit.json`.
 
 Run the complete fixed guest independently before providing any requester key.
-This executes 6.47 billion SP1 instructions, so it is materially slower than
-the identity-only `validate` command. SP1 6.3.1 gas metering requires roughly
-2.2 GiB of shared memory even with this client's single bounded trace slot;
+This executes the complete SP1 guest, so it is materially slower than
+the identity-only `validate` command. SP1 gas metering requires roughly
+2.6 GiB of shared memory even with this client's single bounded trace slot;
 ensure `/dev/shm` has at least 3 GiB free before running it:
 
 ```bash
@@ -108,7 +99,7 @@ target/release/chainjump-network-prover execute \
 ```
 
 `execute` checks the exact 352-byte journal, instruction count, and
-7,818,182,372-PGU measurement. It performs no network access, program
+7,877,040,142-PGU measurement. It performs no network access, program
 registration, proof generation, or paid request. `prove` repeats the same
 complete local execution immediately before authorizing its one network
 request.
@@ -186,7 +177,7 @@ target/release/chainjump-network-prover adopt-request \
 ```
 
 The returned Groth16 proof is accepted only after its exact 352-byte public
-journal matches the fixture, SP1 6.3.1 local verification passes, and the EVM
+journal matches the fixture, SP1 6.10.0 local verification passes, and the EVM
 proof bytes begin with the pinned `0x4388a21c` route selector.
 
 ## Read-only Ethereum verification
