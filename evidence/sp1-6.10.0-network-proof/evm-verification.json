@@ -1,0 +1,75 @@
+{
+  "checked_at": "2026-11-12T01:19:17.936907+00:00",
+  "chain_id": 1,
+  "gateway": "0x397A5f7f3dBd538f23DE225B51f532c34448dA9B",
+  "program_vkey": "0x006945b62356b350b569ca073dd722f3987c09f7aa0210aceb8bf592458d0796",
+  "finalized_block_number": 26395438,
+  "finalized_block_hash": "0x68ed116be766237a07643f0eb4f675ec01683153138867f58a55037c6ad24b60",
+  "public_values_sha256": "9b9bdc905f3818a483e56b3289f499afcf000e59d0a2019753ea30ccd97d333d",
+  "providers": [
+    {
+      "provider": 1,
+      "provider_family": "Chainstack",
+      "gateway_code_bytes": 1975,
+      "gateway_code_keccak256": "0x11612dc6695484a4dfcac5ae1a7bcb093f891eb93d8aa9ddeca7f24a1f3b7d57",
+      "gateway_cases": {
+        "valid": {
+          "result": "0x"
+        },
+        "old_vkey": {
+          "reverted": true,
+          "rpc_error_code": 3
+        },
+        "changed_output_key": {
+          "reverted": true,
+          "rpc_error_code": 3
+        },
+        "changed_proof": {
+          "reverted": true,
+          "rpc_error_code": 3
+        },
+        "empty_proof": {
+          "reverted": true,
+          "rpc_error_code": 3
+        }
+      },
+      "sdk_gateway_check_passed": true,
+      "fork_tests_passed": 6,
+      "fork_tests_failed": 0,
+      "fork_tests_skipped": 0
+    },
+    {
+      "provider": 2,
+      "provider_family": "Chainstack",
+      "gateway_code_bytes": 1975,
+      "gateway_code_keccak256": "0x11612dc6695484a4dfcac5ae1a7bcb093f891eb93d8aa9ddeca7f24a1f3b7d57",
+      "gateway_cases": {
+        "valid": {
+          "result": "0x"
+        },
+        "old_vkey": {
+          "reverted": true,
+          "rpc_error_code": 3
+        },
+        "changed_output_key": {
+          "reverted": true,
+          "rpc_error_code": 3
+        },
+        "changed_proof": {
+          "reverted": true,
+          "rpc_error_code": 3
+        },
+        "empty_proof": {
+          "reverted": true,
+          "rpc_error_code": 3
+        }
+      },
+      "sdk_gateway_check_passed": true,
+      "fork_tests_passed": 6,
+      "fork_tests_failed": 0,
+      "fork_tests_skipped": 0
+    }
+  ],
+  "ethereum_transaction_signed": false,
+  "ethereum_transaction_broadcast": false
+}

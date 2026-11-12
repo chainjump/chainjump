@@ -34,11 +34,12 @@ test "$derived_vkey" = "$expected_vkey"
 Execute the complete ELF on the retained predicate fixture. The exact release
 ELF must have a fresh fulfilled parent proof, successful SP1 6.10.0 local
 verification, and successful read-only gateway call before deployment. This
-gate remains pending for SP1 6.10.0. It passed on 2026-09-06 for the earlier
-SP1 6.3.1 v0.5 guest and its 352-byte journal; the
-retained bundle is under `evidence/current-network-proof/`. Both providers
-also passed the production-settlement fork tests at finalized block 25,920,368.
-Recheck the retained evidence and live verifier before deployment. The proofs
+gate passed for SP1 6.10.0 on 2026-11-12. Its evidence is retained under
+`evidence/sp1-6.10.0-network-proof/`. Both configured Chainstack endpoints also
+passed all six production-settlement/historical fork tests at finalized block
+26,395,438. Recheck the retained evidence and live verifier before deployment.
+The earlier SP1 6.3.1 bundle under `evidence/current-network-proof/` is historical.
+The proofs
 under `evidence/v0.4-network-proof/` and `evidence/network-proof/` belong to
 superseded guest identities and cannot satisfy this step.
 A proof or vkey from that historical identity or from the standalone RandomX

@@ -1,0 +1,16 @@
+{
+  "requester": "0x19861d4df321bc5962c15a3f8d7ca33df3476af4",
+  "request_id": "0x3788794b0bb312dc85115aa46cb74f5f9a1a65204dab1266081d0b4d9574572f",
+  "operator_cost_cap_prove": "9",
+  "signed_maximum_cost_prove": "8.529553",
+  "signed_maximum_price_wei_per_pgu": "810000000",
+  "base_fee_wei": "429553000000000000",
+  "observed_gas_price_wei_per_pgu": "230000000",
+  "measured_pgu": "7877040142",
+  "balance_before_prove": "201.432300201507063848",
+  "balance_after_fulfillment": "199.191027968847063848",
+  "observed_balance_decrease_wei": "2241272232660000000",
+  "observed_balance_decrease_prove": "2.241272232660000000",
+  "network_settlement_status_at_capture": "UNSETTLED",
+  "note": "Observed balance debit equals base fee plus measured PGU times the reported gas price; this is not a claim of final network settlement."
+}

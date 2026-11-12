@@ -14,7 +14,7 @@ cbor_metadata = false
 # Deployment-script tests mutate process-wide environment variables. Run test
 # cases serially so one case cannot overwrite another case's deployment inputs.
 threads = 1
-fs_permissions = [{ access = "read", path = "./evidence/current-network-proof" }]
+fs_permissions = [{ access = "read", path = "./evidence/sp1-6.10.0-network-proof" }]
 # Preserve Foundry's defaults and allow the intentional best-effort refund CALL.
 ignored_error_codes = [
     "license",

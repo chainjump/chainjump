@@ -1,0 +1,15 @@
+{
+  "checked_at_utc": "2026-11-12T01:21:23.515700+00:00",
+  "protocol_checkout": "b559caec1ed929bbb47739fbe6eb54a9b1df517c",
+  "randomx_checkout": "6efd6ec399e270877ea447473c6d3566859cd398",
+  "docker_image": "ghcr.io/succinctlabs/sp1:v6.10.0",
+  "docker_digest": "sha256:9363a70004271de441e863612c7aefbbc5c36f371f111cd8abb1672fa5ea99f1",
+  "clean_detached_checkouts": true,
+  "locked": true,
+  "guest_bytes": 265464,
+  "guest_sha256": "32c40b4af7818afbe7d4be7c95b4814ee86b816bf065179c8eb53c12c08f2ec2",
+  "byte_identical_to_retained_elf": true,
+  "local_execution_cycles": 6504527758,
+  "local_execution_pgu": 7877040142,
+  "network_prover_tests_passed": 12
+}

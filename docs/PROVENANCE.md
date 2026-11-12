@@ -1,7 +1,9 @@
 # Build and source provenance
 
 The SP1 6.10.0 build is identified by `artifacts/MANIFEST.json` and its checksum
-files. The detailed SP1 6.3.1 build and proof record below is retained as history;
+files. Its clean build reproduction and fulfilled proof are recorded in
+[`evidence/sp1-6.10.0-network-proof`](../evidence/sp1-6.10.0-network-proof/README.md).
+The detailed SP1 6.3.1 build and proof record below is retained as history;
 its proofs do not cover the upgraded ELF.
 
 This file records the inputs used to identify the release guest and Solidity

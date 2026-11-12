@@ -21,7 +21,7 @@ contract SP1GatewayForkTest is Test {
     bytes32 internal constant PREVIOUS_CHAINJUMP_PARENT_VKEY =
         0x001eca13e2d00c9ce40de0137530f493c855e9af202cb22ee6b1f4da52a6006f;
     bytes32 internal constant CURRENT_CHAINJUMP_PARENT_VKEY =
-        0x001b23c8e36754d79a501db878ef6c9e79ed97901e108b243d3564550a0bee1d;
+        0x006945b62356b350b569ca073dd722f3987c09f7aa0210aceb8bf592458d0796;
     bytes32 internal constant FIXTURE_OUTPUT_KEY =
         0x9dca9c06dd993da5bd9b83bb90187e0980511ea4d0cce411469c1d1e4702b256;
     bytes internal constant HISTORICAL_PUBLIC_VALUES =
@@ -141,7 +141,7 @@ contract SP1GatewayForkTest is Test {
     }
 
     function _readCurrentEvidence(string memory filename) internal returns (bytes memory) {
-        string memory path = string.concat("evidence/current-network-proof/", filename);
+        string memory path = string.concat("evidence/sp1-6.10.0-network-proof/", filename);
         bytes memory value = vm.parseBytes(vm.readLine(path));
         vm.closeFile(path);
         return value;

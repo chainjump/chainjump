@@ -141,8 +141,16 @@ The current release identity is:
 `artifacts/MANIFEST.json` binds those values to the source, toolchain, RandomX,
 Monero, Solidity, and verifier pins used for this build.
 
-The SP1 6.10.0 identity has no network proof yet. The preceding SP1 6.3.1
-v0.5 identity has this retained mainnet proof, verified on 2026-09-06:
+The SP1 6.10.0 identity passed its standalone proof gate on 2026-11-12.
+[Request `0x3788794b…9574572f`](https://explorer.succinct.xyz/request/0x3788794b0bb312dc85115aa46cb74f5f9a1a65204dab1266081d0b4d9574572f)
+was fulfilled in 219 seconds. Local SP1 verification, positive and negative
+gateway calls, and all six production-settlement/historical fork tests passed
+through both configured Chainstack endpoints at finalized block 26,395,438.
+The observed debit was 2.24127223266 PROVE, within a 9-PROVE operator cap.
+See the [SP1 6.10.0 evidence bundle](evidence/sp1-6.10.0-network-proof/README.md).
+
+The preceding SP1 6.3.1 v0.5 identity has this historical mainnet proof,
+verified on 2026-09-06:
 
 | Item | Value |
 | --- | --- |
@@ -188,7 +196,7 @@ Full historical request, cost, diagnostic, and checksum evidence is in
 ## Deploy
 
 Deployment is intentionally a separate, explicit operation. The current parent
-proof gate is pending for SP1 6.10.0; the 2026-09-06 proof covers SP1 6.3.1.
+proof gate passed for SP1 6.10.0 on 2026-11-12; the 2026-09-06 proof covers SP1 6.3.1.
 Public launch still requires the solver-driven deployment test. Independent
 review is strongly recommended before large amounts of real funds are risked.
 Deployment requires selected immutable economic parameters, an Ethereum mainnet

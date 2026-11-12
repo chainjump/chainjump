@@ -60,8 +60,10 @@ public values:   352 bytes; SHA-256 9b9bdc905f3818a483e56b3289f499afcf000e59d0a2
 The earlier SP1 6.3.1 v0.5 proof was fulfilled and locally/gateway verified on
 2026-09-06. Public evidence is retained in
 [`../evidence/current-network-proof`](../evidence/current-network-proof/README.md),
-including the two-provider production-settlement fork checks. That evidence covers its original identity. The upgraded SP1 6.10.0 guest
-requires its own proof and verification.
+including the two-provider production-settlement fork checks. That evidence covers
+its original identity. The SP1 6.10.0 guest's own proof passed local, gateway, and
+production-settlement fork verification on 2026-11-12; see
+[`../evidence/sp1-6.10.0-network-proof`](../evidence/sp1-6.10.0-network-proof/README.md).
 
 Run from the `chainjump` repository root. Keeping the target directory at the
 root lets this host-only nested workspace reuse the SP1 dependency cache

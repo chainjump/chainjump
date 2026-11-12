@@ -1,15 +1,44 @@
 # Validation record
 
 Current source uses SP1 6.10.0; its rebuilt identity and offline execution
-measurements are in `artifacts/MANIFEST.json`. No network proof has been generated
-for that guest. The dated records below retain their original release identities.
+measurements are in `artifacts/MANIFEST.json`. Its proof gate passed on 2026-11-12.
+The dated records below retain their original release identities.
 
 As of 2026-11-12, independent review is not required before real-fund deployment;
 it is strongly recommended before large amounts of real funds are risked. Dated
 references below to independent-review requirements describe the earlier policy.
 See [SECURITY.md](../SECURITY.md) for the current policy.
 
-## Current v0.5 release proof (2026-09-06 UTC)
+## SP1 6.10.0 release proof (2026-11-12 UTC)
+
+A clean locked Docker build reproduced the 265,464-byte guest exactly, using the
+retained image digest and RandomX source revision. All 12 release-requester tests
+passed, including derivation of both program-key identifiers. The complete local
+execution and network execution matched 6,504,527,758 cycles, 7,877,040,142 PGU,
+and the exact 352-byte public journal.
+
+Exactly one paid request, `0x3788794b0bb312dc85115aa46cb74f5f9a1a65204dab1266081d0b4d9574572f`,
+was fulfilled by Alan 1 in 219 seconds. SP1 6.10.0 local verification passed.
+The operator cap was 9 PROVE, the signed worst-case cost 8.529553 PROVE, and the
+observed requester debit 2.24127223266 PROVE. Network settlement was still marked
+UNSETTLED at evidence capture.
+
+Both configured Chainstack endpoints accepted the proof at finalized block
+26,395,438, hash `0x68ed116be766237a07643f0eb4f675ec01683153138867f58a55037c6ad24b60`.
+Both rejected the September vkey, changed output-key bytes, changed proof bytes,
+and an empty proof. The requester's gateway check and all six
+`SP1GatewayForkTest` cases passed through each endpoint with no skips. These are
+two endpoint observations from the same provider, not independent infrastructure
+or transaction-privacy qualification. These checks signed no Ethereum or Monero
+transaction. See [the current evidence bundle](../evidence/sp1-6.10.0-network-proof/README.md).
+
+Release validation also passed formatting, release workspace Clippy with warnings
+denied, 35 Rust tests (one optional native test ignored), Forge formatting/lint,
+42 contract tests, and the contract size check. The six network fork cases were
+skipped in the offline contract run and passed separately through both endpoints
+as recorded above. Artifact, guest-source, and evidence checksums passed.
+
+## Historical SP1 6.3.1 v0.5 release proof (2026-09-06 UTC)
 
 The retained 421,160-byte combined guest now has its own fulfilled mainnet
 Groth16 proof. Request
