@@ -6,9 +6,10 @@ guest predicate and the immutable Ethereum settlement contract. Solver and
 web-application code are deliberately out of scope.
 
 The implementation is deployment-oriented, but it is not a statement that the
-protocol is production-safe. The specification requires independent review of
-the guest, Solidity accounting, verifier integration, cryptography, economics,
-and privacy disclosures before real funds are used.
+protocol is production-safe. Independent review is not required before real-fund
+deployment. Review of the guest, Solidity accounting, verifier integration,
+cryptography, economics, and privacy disclosures is strongly recommended before
+large amounts of real funds are risked.
 
 ## What is implemented
 
@@ -153,8 +154,8 @@ v0.5 identity has this retained mainnet proof, verified on 2026-09-06:
 
 The [SP1 6.3.1 evidence bundle](evidence/current-network-proof/README.md)
 records the request, caps, balances, canonical Ethereum block, negative checks,
-and checksums. This satisfied that guest's standalone release-proof gate, not
-the separate live deployment test or independent-review requirements.
+and checksums. This satisfied that guest's standalone release-proof gate; the
+live deployment test and recommended independent reviews are separate work.
 
 The preceding v0.4 identity has this archived mainnet proof:
 
@@ -188,9 +189,10 @@ Full historical request, cost, diagnostic, and checksum evidence is in
 
 Deployment is intentionally a separate, explicit operation. The current parent
 proof gate is pending for SP1 6.10.0; the 2026-09-06 proof covers SP1 6.3.1.
-Public launch still requires independent
-reviews and the solver-driven deployment test. Deployment requires selected
-immutable economic parameters, an Ethereum mainnet RPC endpoint, and a funded deployer key. Follow
+Public launch still requires the solver-driven deployment test. Independent
+review is strongly recommended before large amounts of real funds are risked.
+Deployment requires selected immutable economic parameters, an Ethereum mainnet
+RPC endpoint, and a funded deployer key. Follow
 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md); do not deploy solely from the quick
 commands in this README.
 

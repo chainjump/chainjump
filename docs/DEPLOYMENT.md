@@ -1,9 +1,10 @@
 # Ethereum mainnet deployment
 
-The deployment script is ready for Ethereum mainnet, but real-fund deployment
-must wait for the independent reviews listed in `SECURITY.md` and the protocol
-specification. No command here is an authorization to spend proving credits,
-ETH, or deployer funds.
+Independent review is not required before real-fund deployment. The independent
+reviews described in `SECURITY.md` and the protocol specification are strongly
+recommended before large amounts of real funds are risked. The operator must
+still complete the technical deployment checks below. No command here is an
+authorization to spend proving credits, ETH, or deployer funds.
 
 ## 1. Freeze and reproduce the guest
 
@@ -83,7 +84,7 @@ re-derive `MIN_GAS_BEFORE_REFUND` before continuing.
 
 ## 3. Choose immutable parameters
 
-Record and independently review:
+The operator must record and review:
 
 - `CHAINJUMP_PROGRAM_VKEY`: exact vkey derived above;
 - `CHAINJUMP_BOND_BPS`: positive deployment-wide solver bond rate;
@@ -127,7 +128,7 @@ forge script contracts/script/DeployEthXmrIntentSwap.s.sol:DeployEthXmrIntentSwa
 
 ## 5. Broadcast once
 
-After an independent reviewer confirms the source, artifact hashes, parent
+After the operator confirms the source, artifact hashes, parent
 proof verification, parameters, sender, nonce, fee settings, and predicted
 address:
 

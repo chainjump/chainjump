@@ -2,8 +2,10 @@
 
 This is a research protocol implementation. Deployment mechanics, reproducible
 guest identity, and extensive automated tests do not replace independent audits.
-Do not place real funds at risk until the reviews required by the protocol
-specification are complete.
+Independent review is not required before real-fund deployment. Independent
+review of the protocol, implementation, economics, and operations is strongly
+recommended before large amounts of real funds are risked. Operators remain
+responsible for deployment decisions and exposure limits.
 
 ## What an accepted proof says
 
@@ -72,8 +74,9 @@ narrower and different trust model from a Monero light client.
 - Contract users and winners must be able to accept exact native-ETH terminal
   transfers; a rejecting receiver leaves the transition live and retryable.
 - EVM timestamps, not block numbers, govern every auction and deadline boundary.
-- Economic parameters must be independently modeled. A bond penalizes default;
-  it does not make a fraudulent but proof-valid certificate harder to produce.
+- Economic parameters must be modeled and checked by the operator. A bond
+  penalizes default; it does not make a fraudulent but proof-valid certificate
+  harder to produce.
 
 ## Immutable deployment boundary
 

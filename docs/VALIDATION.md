@@ -4,6 +4,11 @@ Current source uses SP1 6.10.0; its rebuilt identity and offline execution
 measurements are in `artifacts/MANIFEST.json`. No network proof has been generated
 for that guest. The dated records below retain their original release identities.
 
+As of 2026-11-12, independent review is not required before real-fund deployment;
+it is strongly recommended before large amounts of real funds are risked. Dated
+references below to independent-review requirements describe the earlier policy.
+See [SECURITY.md](../SECURITY.md) for the current policy.
+
 ## Current v0.5 release proof (2026-09-06 UTC)
 
 The retained 421,160-byte combined guest now has its own fulfilled mainnet
