@@ -11,6 +11,10 @@ deployment. Review of the guest, Solidity accounting, verifier integration,
 cryptography, economics, and privacy disclosures is strongly recommended before
 large amounts of real funds are risked.
 
+The [current release status](https://github.com/chainjump/chainjump-website/blob/main/docs/RELEASE_STATUS.md)
+is the shared record of the verified deployment, frozen runtime revisions and
+remaining launch work. [Validation](docs/VALIDATION.md) describes reproduction.
+
 ## What is implemented
 
 - `crates/protocol`: canonical witness decoding and Monero parsing,
