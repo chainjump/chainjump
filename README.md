@@ -5,15 +5,20 @@ specification in [SPECIFICATION.md](SPECIFICATION.md). It contains the fixed SP1
 guest predicate and the immutable Ethereum settlement contract. Solver and
 web-application code are deliberately out of scope.
 
-The implementation is deployment-oriented, but it is not a statement that the
-protocol is production-safe. Independent review is not required before real-fund
-deployment. Review of the guest, Solidity accounting, verifier integration,
-cryptography, economics, and privacy disclosures is strongly recommended before
-large amounts of real funds are risked.
-
 The [current release status](https://github.com/chainjump/chainjump-website/blob/main/docs/RELEASE_STATUS.md)
 is the shared record of the verified deployment, frozen runtime revisions and
 remaining launch work. [Validation](docs/VALIDATION.md) describes reproduction.
+
+The contract and SP1 guest contain about 625 lines of Chainjump-specific logic
+across seven files, counting only non-test function bodies.
+
+[Ethereum swap contract](https://github.com/chainjump/chainjump/blob/master/contracts/src/EthXmrIntentSwap.sol) ·
+[SP1 guest entry point](https://github.com/chainjump/chainjump/blob/master/program/src/main.rs) ·
+[Payment predicate](https://github.com/chainjump/chainjump/blob/master/crates/protocol/src/lib.rs#L54-L111) ·
+[Witness format](https://github.com/chainjump/chainjump/blob/master/crates/protocol/src/witness.rs#L1-L287) ·
+[Monero payment verification](https://github.com/chainjump/chainjump/blob/master/crates/protocol/src/monero.rs#L1-L609) ·
+[Transaction-tree inclusion](https://github.com/chainjump/chainjump/blob/master/crates/protocol/src/merkle.rs#L1-L103) ·
+[Difficulty check](https://github.com/chainjump/chainjump/blob/master/crates/protocol/src/difficulty.rs#L3-L9)
 
 ## What is implemented
 
