@@ -11,24 +11,23 @@ remaining launch work. [Validation](docs/VALIDATION.md) describes reproduction.
 
 ## For human reviewers
 
-Chainjump's Ethereum contract and SP1 guest contain about **625 lines of non-test
-logic** across seven files. The counts cover function, constructor, and modifier
-bodies, excluding blank lines, comments, and lines containing only delimiters.
+Chainjump's Ethereum contract and SP1 guest contain **1,107 non-test source lines**
+across seven files. The solver's off-chain witness encoder adds **49 lines** in
+`witness.rs`. The count includes declarations, function signatures, and lines
+containing only delimiters. It skips tests, blank lines, and comment-only lines.
 
-| What to review | Logic lines | GitHub source |
+| What to review | Source lines | GitHub source |
 | --- | ---: | --- |
-| ETH escrow, auctions, settlement, and expiry | 109 | [EthXmrIntentSwap.sol](https://github.com/chainjump/chainjump/blob/master/contracts/src/EthXmrIntentSwap.sol) |
-| Guest entry point that reads the witness and commits the public values | 5 | [program/src/main.rs](https://github.com/chainjump/chainjump/blob/master/program/src/main.rs) |
-| Top-level payment predicate and block-link checks | 37 | [lib.rs](https://github.com/chainjump/chainjump/blob/master/crates/protocol/src/lib.rs#L54-L111) |
-| Witness decoding, field validation, and ABI encoding of public values | 94 | [witness.rs](https://github.com/chainjump/chainjump/blob/master/crates/protocol/src/witness.rs#L1-L287) |
-| Monero address and payment verification, transaction and block parsing | 335 | [monero.rs](https://github.com/chainjump/chainjump/blob/master/crates/protocol/src/monero.rs#L1-L609) |
-| Transaction inclusion in Monero's Merkle tree | 44 | [merkle.rs](https://github.com/chainjump/chainjump/blob/master/crates/protocol/src/merkle.rs#L4-L64) and [hash helper](https://github.com/chainjump/chainjump/blob/master/crates/protocol/src/merkle.rs#L97-L102) |
-| Proof-of-work difficulty comparison | 1 | [difficulty.rs](https://github.com/chainjump/chainjump/blob/master/crates/protocol/src/difficulty.rs#L3-L9) |
-| **Contract and guest total** | **625** | |
-
-The solver's [off-chain witness encoder](https://github.com/chainjump/chainjump/blob/master/crates/protocol/src/witness.rs#L133-L165)
-and its [helpers](https://github.com/chainjump/chainjump/blob/master/crates/protocol/src/witness.rs#L200-L218)
-account for 37 additional lines in `witness.rs`.
+| ETH escrow, auctions, settlement, and expiry | 224 | [EthXmrIntentSwap.sol](https://github.com/chainjump/chainjump/blob/master/contracts/src/EthXmrIntentSwap.sol) |
+| Guest entry point that reads the witness and commits the public values | 10 | [program/src/main.rs](https://github.com/chainjump/chainjump/blob/master/program/src/main.rs) |
+| Top-level payment predicate and block-link checks | 74 | [lib.rs](https://github.com/chainjump/chainjump/blob/master/crates/protocol/src/lib.rs) |
+| Witness decoding, field validation, and ABI encoding of public values | 192 | [witness.rs](https://github.com/chainjump/chainjump/blob/master/crates/protocol/src/witness.rs#L1-L132) · [ABI encoding](https://github.com/chainjump/chainjump/blob/master/crates/protocol/src/witness.rs#L166-L198) · [Reader](https://github.com/chainjump/chainjump/blob/master/crates/protocol/src/witness.rs#L220-L287) |
+| Monero address and payment verification, transaction and block parsing | 539 | [monero.rs](https://github.com/chainjump/chainjump/blob/master/crates/protocol/src/monero.rs#L1-L609) |
+| Transaction inclusion in Monero's Merkle tree | 64 | [merkle.rs](https://github.com/chainjump/chainjump/blob/master/crates/protocol/src/merkle.rs#L1-L64) and [hash helper](https://github.com/chainjump/chainjump/blob/master/crates/protocol/src/merkle.rs#L97-L102) |
+| Proof-of-work difficulty comparison | 4 | [difficulty.rs](https://github.com/chainjump/chainjump/blob/master/crates/protocol/src/difficulty.rs#L1-L9) |
+| **Contract and guest subtotal** | **1,107** | |
+| Off-chain witness encoder | 49 | [Witness::encode](https://github.com/chainjump/chainjump/blob/master/crates/protocol/src/witness.rs#L133-L165) and [encoding helpers](https://github.com/chainjump/chainjump/blob/master/crates/protocol/src/witness.rs#L200-L218) |
+| **Total** | **1,156** | |
 
 ## What is implemented
 
