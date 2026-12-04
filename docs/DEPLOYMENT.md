@@ -1,10 +1,7 @@
 # Ethereum mainnet deployment
 
-Independent review is not required before real-fund deployment. The independent
-reviews described in `SECURITY.md` and the protocol specification are strongly
-recommended before large amounts of real funds are risked. The operator must
-still complete the technical deployment checks below. No command here is an
-authorization to spend proving credits, ETH, or deployer funds.
+Complete the technical deployment checks below. Spending proving credits, ETH,
+or deployer funds requires the operator's authorization.
 
 ## 1. Freeze and reproduce the guest
 

@@ -181,8 +181,7 @@ verified on 2026-09-06:
 
 The [SP1 6.3.1 evidence bundle](evidence/current-network-proof/README.md)
 records the request, caps, balances, canonical Ethereum block, negative checks,
-and checksums. This satisfied that guest's standalone release-proof gate; the
-live deployment test and recommended independent reviews are separate work.
+and checksums. This proof satisfied the standalone release check for that guest.
 
 The preceding v0.4 identity has this archived mainnet proof:
 
@@ -214,10 +213,12 @@ Full historical request, cost, diagnostic, and checksum evidence is in
 
 ## Deploy
 
-Deployment is intentionally a separate, explicit operation. The current parent
-proof gate passed for SP1 6.10.0 on 2026-11-12; the 2026-09-06 proof covers SP1 6.3.1.
-Public launch still requires the solver-driven deployment test. Independent
-review is strongly recommended before large amounts of real funds are risked.
+The SP1 6.10.0 parent guest passed its proof check on November 12, 2026.
+The September 6 proof covers SP1 6.3.1. The full solver-driven mainnet deployment
+test passed on November 18. On November 29, the solver settled five more swaps
+on the same contract and both expiry cases passed.
+[Mainnet test results](https://github.com/chainjump/chainjump-website/blob/master/docs/RELEASE_STATUS.md#november-29-solver-rehearsal)
+
 Deployment requires selected immutable economic parameters, an Ethereum mainnet
 RPC endpoint, and a funded deployer key. Follow
 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md); do not deploy solely from the quick

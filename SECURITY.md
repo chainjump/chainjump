@@ -1,10 +1,6 @@
 # Security scope
 
-This is a research protocol implementation. Deployment mechanics, reproducible
-guest identity, and extensive automated tests do not replace independent audits.
-Independent review is not required before real-fund deployment. Independent
-review of the protocol, implementation, economics, and operations is strongly
-recommended before large amounts of real funds are risked. Operators remain
+This is a research protocol implementation. Operators remain
 responsible for deployment decisions and exposure limits.
 
 ## What an accepted proof says

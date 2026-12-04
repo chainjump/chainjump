@@ -5,10 +5,8 @@ executed locally and proven once through the Succinct Network mainnet auction.
 SP1 SDK 6.3.1 verified the downloaded Groth16 proof against the key derived from
 the retained ELF and required the exact 352-byte public journal.
 
-This closes the current guest's standalone release-proof gate. It does not
-replace the solver-driven deployment test, independent reviews, or permission
-to deploy or risk funds. The requester is testing-only tooling; the fixture is
-public synthetic data, not a live payment witness. No Ethereum or Monero
+This proof satisfied the standalone release check for the SP1 6.3.1 guest.
+The test requester used a public synthetic fixture. No Ethereum or Monero
 transaction was signed or broadcast.
 
 ## Identity and request

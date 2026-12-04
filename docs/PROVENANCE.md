@@ -16,11 +16,8 @@ artifact manifest.
 - Repository location: `SPECIFICATION.md`
 - SHA-256: `49c5cf798527382f113b9d0de82719efa94091fc73d340361a521e4fb999bf10`
 
-This digest records the specification at the retained guest builds. The
-2026-11-12 deployment-policy clarification makes independent review optional
-before deployment and strongly recommends it before large amounts of real funds
-are risked. It changes no guest predicate or contract behavior; the build-time
-specification digest in the artifact manifest remains historical provenance.
+The artifact manifest records the digest of the specification used for the
+retained guest builds.
 
 The recipient-bound output nullifier changes the specification and Solidity
 runtime while preserving every guest source checksum, the retained ELF, and

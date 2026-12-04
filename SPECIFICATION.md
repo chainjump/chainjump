@@ -743,8 +743,6 @@ Before deployment, differential tests against the pinned Monero and official Ran
 
 The implementation must reject unsupported versions, trailing data, ambiguous encodings, an outer witness above 100,000,000 bytes, out-of-bounds framing lengths, excessive link counts, malformed inclusion paths, and any inclusion root or path shape inconsistent with the root and transaction count parsed from `hashing_blob(payment_block)`.
 
-Independent review is not required before real-fund deployment. Independent audits are strongly recommended before large amounts of real funds are risked. Their scope should cover the guest, Solidity state accounting, SP1 verifier integration, cryptography, economics, and privacy disclosures.
-
 The construction relies on these pinned Monero properties:
 
 - [version-2 transaction-prefix and output serialization, including `unlock_time`](https://github.com/monero-project/monero/blob/25baaafad81a6e202a0cb5ee6df0b2c9b8a6ec64/src/cryptonote_basic/cryptonote_basic.h#L156-L201);
